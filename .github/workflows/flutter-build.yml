@@ -207,16 +207,7 @@ jobs:
               vcpkg-triplet: x64-windows-static,
               build-args: "--vram",
             }
-          - {
-              target: aarch64-pc-windows-msvc,
-              os: windows-11-arm,
-              arch: aarch64,
-              flutter-arch: arm64,
-              vcpkg-triplet: arm64-windows-static,
-              # vram is x86/x64-only (NVENC needs CUDA, Intel MediaSDK needs __rdtsc);
-              # no NV/Intel/AMD hardware exists on Windows-on-ARM, so vram stays disabled here.
-              build-args: "",
-            }
+          # NetFusion: nur x64. Windows auf ARM führt die x64-Version emuliert aus.
     steps:
       - name: Export GitHub Actions cache environment variables
         if: ${{ !inputs.upload-artifact }}
@@ -245,6 +236,31 @@ jobs:
         uses: KyleMayes/install-llvm-action@ebc0426251bc40c7cd31162802432c68818ab8f0 # v2.0.9
         with:
           version: ${{ env.LLVM_VERSION }}
+
+      - name: unzip bereitstellen
+        # Das aktuelle windows-2022-Image bringt in der Git-Bash kein unzip mehr mit,
+        # flutter-action braucht es aber. Ersatz über das tar von Windows (bsdtar).
+        shell: bash
+        run: |
+          if ! command -v unzip >/dev/null; then
+            mkdir -p "$RUNNER_TEMP/nf-bin"
+            cat > "$RUNNER_TEMP/nf-bin/unzip" <<'EOF'
+          #!/usr/bin/env bash
+          # Unterstützt genau den Aufruf: unzip [-q] [-o] <archiv> [-d <ziel>]
+          ziel=.
+          while [ $# -gt 0 ]; do
+            case "$1" in
+              -d) ziel="$2"; shift 2 ;;
+              -*) shift ;;
+              *) archiv="$1"; shift ;;
+            esac
+          done
+          mkdir -p "$ziel"
+          /c/Windows/System32/tar.exe -xf "$(cygpath -w "$archiv")" -C "$(cygpath -w "$ziel")"
+          EOF
+            chmod +x "$RUNNER_TEMP/nf-bin/unzip"
+            cygpath -w "$RUNNER_TEMP/nf-bin" >> "$GITHUB_PATH"
+          fi
 
       - name: Install flutter
         id: flutter
@@ -521,6 +537,11 @@ jobs:
           path: ./packer-template
           if-no-files-found: error
 
+      - name: Programmdatei umbenennen
+        # Dienst, Installation und Portable-Ordner erwarten <Programmname>.exe
+        shell: bash
+        run: mv ./rustdesk/rustdesk.exe ./rustdesk/NetFusion-Remote.exe
+
       - name: Build self-extracted executable
         shell: bash
         if: env.UPLOAD_ARTIFACT == 'true'
@@ -528,10 +549,10 @@ jobs:
           sed -i '/dpiAware/d' res/manifest.xml
           pushd ./libs/portable
           pip3 install -r requirements.txt
-          python3 ./generate.py -f ../../rustdesk/ -o . -e ../../rustdesk/rustdesk.exe
+          python3 ./generate.py -f ../../rustdesk/ -o . -e ../../rustdesk/NetFusion-Remote.exe
           popd
           mkdir -p ./SignOutput
-          mv ./target/release/rustdesk-portable-packer.exe ./SignOutput/rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.exe
+          mv ./target/release/rustdesk-portable-packer.exe ./SignOutput/NetFusion-Remote-${{ env.VERSION }}-${{ matrix.job.arch }}.exe
 
       - name: Add MSBuild to PATH
         uses: microsoft/setup-msbuild@6fb02220983dee41ce7ae257b6f4d8f9bf5ed4ce # v2
@@ -549,13 +570,14 @@ jobs:
         if: env.UPLOAD_ARTIFACT == 'true'
         run: |
           pushd ./res/msi
-          python preprocess.py --arp -d ../../rustdesk
+          python preprocess.py --arp -d ../../rustdesk --app-name "NetFusion-Remote" -m "NetFusion Systems"
+          if ($LASTEXITCODE -ne 0) { throw "preprocess.py fehlgeschlagen" }
           nuget restore msi.sln
           $msiPlatform = if ('${{ matrix.job.arch }}' -eq 'aarch64') { 'ARM64' } else { 'x64' }
           msbuild msi.sln -p:Configuration=Release -p:Platform=$msiPlatform /p:TargetVersion=Windows10
           $msi = Get-ChildItem ./Package/bin/*/Release/en-us/Package.msi | Select-Object -First 1
-          mv $msi.FullName ../../SignOutput/rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.msi
-          sha256sum ../../SignOutput/rustdesk-*.msi
+          mv $msi.FullName ../../SignOutput/NetFusion-Remote-${{ env.VERSION }}-${{ matrix.job.arch }}.msi
+          sha256sum ../../SignOutput/NetFusion-Remote-*.msi
 
       - name: Build pre-built MSI template
         # Two things this works around: preprocess.py rewrites res/msi in place, so the
@@ -575,7 +597,7 @@ jobs:
         # Building the arm64 template on the native arm64 runner makes the ARM
         # package available: the build agents are x64 and cannot run
         # preprocess.py against an ARM exe.
-        if: env.UPLOAD_ARTIFACT == 'true'
+        if: ${{ !inputs.windows-only && inputs.upload-artifact }}
         run: |
           git checkout -- res/msi
           cp -r ./rustdesk ./rustdesk-msi-template
@@ -599,7 +621,7 @@ jobs:
           rm -r -fo ./rustdesk-msi-template
 
       - name: Upload unsigned msi template
-        if: env.UPLOAD_ARTIFACT == 'true'
+        if: ${{ !inputs.windows-only && inputs.upload-artifact }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: rustdesk-unsigned-msi-template-${{ matrix.job.arch }}
@@ -634,8 +656,8 @@ jobs:
           prerelease: true
           tag_name: ${{ env.TAG_NAME }}
           files: |
-            ./SignOutput/rustdesk-*.msi
-            ./SignOutput/rustdesk-*.exe
+            ./SignOutput/NetFusion-Remote-*.msi
+            ./SignOutput/NetFusion-Remote-*.exe
 
   # The fallback for the flutter version, we use Sciter for 32bit Windows.
   build-for-windows-sciter:

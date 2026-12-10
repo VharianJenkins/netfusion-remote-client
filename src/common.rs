@@ -2516,10 +2516,12 @@ pub fn rustdesk_interval(i: Interval) -> ThrottledInterval {
 }
 
 /// NetFusion Remote: fester Name, eigener Server und Schlüssel.
+/// Der technische Name darf kein Leerzeichen enthalten (validate_install_app_name):
+/// Er wird für Dienst, EXE, Registry und das Link-Schema netfusion-remote:// benutzt.
 /// Server und Schlüssel kommen beim Build aus den Umgebungsvariablen
 /// NF_RENDEZVOUS_SERVER und NF_RS_PUB_KEY (GitHub-Actions-Variablen).
 fn apply_netfusion_branding() {
-    *config::APP_NAME.write().unwrap() = "NetFusion Remote".to_owned();
+    *config::APP_NAME.write().unwrap() = "NetFusion-Remote".to_owned();
     let server = option_env!("NF_RENDEZVOUS_SERVER").unwrap_or("").trim();
     let key = option_env!("NF_RS_PUB_KEY").unwrap_or("").trim();
     if !server.is_empty() {

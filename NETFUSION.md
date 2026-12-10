@@ -6,7 +6,8 @@ der **AGPL-3.0**; der vollständige Quellcode aller Änderungen liegt in diesem 
 
 ## Änderungen gegenüber RustDesk
 
-- Programmname „NetFusion Remote“, eigene Symbole und Dateiinformationen
+- Programmname „NetFusion Remote“ (technisch `NetFusion-Remote`, da RustDesk keine Leerzeichen
+  im Namen erlaubt), eigene Symbole und Dateiinformationen
 - Fest eingebauter eigener ID-/Relay-Server und öffentlicher Server-Schlüssel
   (`src/common.rs`, Funktion `apply_netfusion_branding`), Servereinstellungen für Kunden ausgeblendet
 - Eigener Build-Workflow `.github/workflows/netfusion-build.yml` (nur Windows)
