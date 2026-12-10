@@ -2515,7 +2515,31 @@ pub fn rustdesk_interval(i: Interval) -> ThrottledInterval {
     ThrottledInterval::new(i)
 }
 
+/// NetFusion Remote: fester Name, eigener Server und Schlüssel.
+/// Server und Schlüssel kommen beim Build aus den Umgebungsvariablen
+/// NF_RENDEZVOUS_SERVER und NF_RS_PUB_KEY (GitHub-Actions-Variablen).
+fn apply_netfusion_branding() {
+    *config::APP_NAME.write().unwrap() = "NetFusion Remote".to_owned();
+    let server = option_env!("NF_RENDEZVOUS_SERVER").unwrap_or("").trim();
+    let key = option_env!("NF_RS_PUB_KEY").unwrap_or("").trim();
+    if !server.is_empty() {
+        let mut overwrite = config::OVERWRITE_SETTINGS.write().unwrap();
+        overwrite.insert("custom-rendezvous-server".to_owned(), server.to_owned());
+        overwrite.insert("relay-server".to_owned(), server.to_owned());
+        if !key.is_empty() {
+            overwrite.insert("key".to_owned(), key.to_owned());
+        }
+        drop(overwrite);
+        // Kunden sollen den Server nicht umstellen können.
+        config::BUILTIN_SETTINGS
+            .write()
+            .unwrap()
+            .insert("hide-server-settings".to_owned(), "Y".to_owned());
+    }
+}
+
 pub fn load_custom_client() {
+    apply_netfusion_branding();
     #[cfg(debug_assertions)]
     if let Ok(data) = std::fs::read_to_string("./custom.txt") {
         read_custom_client(data.trim());

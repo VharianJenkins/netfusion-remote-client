@@ -1,0 +1,21 @@
+name: NetFusion Remote – Windows-Build
+
+# Baut nur die Windows-x64/ARM64-Version von NetFusion Remote und legt
+# EXE und MSI als Release "netfusion-latest" ab.
+# Vorher in den Repo-Einstellungen (Settings > Secrets and variables > Actions > Variables)
+# NF_RENDEZVOUS_SERVER und NF_RS_PUB_KEY setzen.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    uses: ./.github/workflows/flutter-build.yml
+    secrets: inherit
+    with:
+      upload-artifact: true
+      upload-tag: "netfusion-latest"
+      windows-only: true
