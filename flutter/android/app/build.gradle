@@ -98,6 +98,11 @@ android {
         main.proto.includes += "message.proto"
     }
 
+    // Bibliotheken komprimiert ablegen: die APK zum Herunterladen wird deutlich kleiner
+    packagingOptions {
+        jniLibs { useLegacyPackaging = true }
+    }
+
     compileOptions {
         coreLibraryDesugaringEnabled true
         targetCompatibility JavaVersion.VERSION_1_8
