@@ -180,7 +180,8 @@ class _NfKundePageState extends State<NfKundePage> {
                 'jederzeit über net-fusion.eu.',
           }),
           const SizedBox(height: 8),
-          const _Link('Datenschutzerklärung', 'https://net-fusion.eu/datenschutz'),
+          const _Link(
+              'Datenschutzerklärung', 'https://net-fusion.eu/datenschutz'),
           const _Link('Auftragsverarbeitungsvertrag (AVV)',
               'https://net-fusion.eu/avv'),
           const SizedBox(height: 8),
@@ -287,11 +288,15 @@ class _FreigabeState extends State<_Freigabe> {
     final modell = Provider.of<ServerModel>(context);
     final bereit = modell.mediaOk && modell.connectStatus > 0;
     final id = modell.serverId.value.text.replaceAll(' ', '');
+    final verbunden =
+        modell.clients.any((c) => c.authorized && !c.disconnected);
     final status = !modell.mediaOk
         ? 'Bitte bestätigen Sie die Bildschirmaufnahme.'
-        : modell.connectStatus > 0
-            ? 'Bereit. Warten Sie auf die Anfrage Ihres Technikers.'
-            : 'Verbindung zum NetFusion-Server wird aufgebaut …';
+        : verbunden
+            ? 'Verbunden. Ihr Techniker sieht jetzt Ihren Bildschirm.'
+            : modell.connectStatus > 0
+                ? 'Bereit. Warten Sie auf die Anfrage Ihres Technikers.'
+                : 'Verbindung zum NetFusion-Server wird aufgebaut …';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -299,7 +304,8 @@ class _FreigabeState extends State<_Freigabe> {
             style: TextStyle(
                 fontSize: 24, fontWeight: FontWeight.w600, height: 1.25)),
         const SizedBox(height: 8),
-        const Text('Nennen Sie Ihrem Techniker diese Sitzungsnummer am Telefon.',
+        const Text(
+            'Nennen Sie Ihrem Techniker diese Sitzungsnummer am Telefon.',
             style: TextStyle(fontSize: 16, height: 1.45)),
         const SizedBox(height: 20),
         Card(
