@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/mobile/pages/server_page.dart';
 import 'package:flutter_hbb/mobile/pages/settings_page.dart';
+import 'package:flutter_hbb/netfusion/nf_kunde_page.dart';
+import 'package:flutter_hbb/netfusion/nf_techniker_page.dart';
 import 'package:flutter_hbb/web/settings_page.dart';
 import 'package:get/get.dart';
 import '../../common.dart';
@@ -47,6 +49,16 @@ class HomePageState extends State<HomePage> {
 
   void initPages() {
     _pages.clear();
+    // NetFusion Remote: eigene Startseiten der Kunden- und der Techniker-App
+    if (isAndroid && bind.isIncomingOnly()) {
+      _chatPageTabIndex = 1;
+      _pages.addAll([NfKundePage(), ChatPage(type: ChatPageType.mobileMain)]);
+      return;
+    }
+    if (isAndroid && bind.isOutgoingOnly()) {
+      _pages.addAll([NfTechnikerPage(), SettingsPage()]);
+      return;
+    }
     if (!bind.isIncomingOnly()) {
       _pages.add(ConnectionPage(
         appBarActions: [],

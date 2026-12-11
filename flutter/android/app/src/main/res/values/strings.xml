@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">RustDesk</string>
-    <string name="accessibility_service_description">Allow other devices to control your phone using virtual touch, when RustDesk screen sharing is established</string>
-    <string name="foreground_service_special_use_subtype">Keeps the RustDesk remote desktop host available for authorized unattended connections and foreground notifications without starting screen capture before user approval.</string>
+    <!-- app_name und nf_rolle kommen aus build.gradle -->
+    <string name="accessibility_service_description">Erlaubt Ihrem Techniker, dieses Gerät während einer angenommenen NetFusion-Remote-Sitzung zu bedienen. Schalten Sie die Hilfe nach der Sitzung wieder aus.</string>
+    <string name="foreground_service_special_use_subtype">Keeps the remote support session available for connections the user approves, and shows its notification, without starting screen capture before user approval.</string>
 </resources>

@@ -2538,6 +2538,35 @@ fn apply_netfusion_branding() {
             .unwrap()
             .insert("hide-server-settings".to_owned(), "Y".to_owned());
     }
+    #[cfg(target_os = "android")]
+    apply_netfusion_android_role();
+}
+
+/// Aus demselben Code entstehen zwei Android-Apps. MainApplication.kt setzt NF_ROLLE:
+/// "techniker" kann nur steuern, alles andere (Kunden-App) kann nur freigeben.
+#[cfg(target_os = "android")]
+fn apply_netfusion_android_role() {
+    let technician = std::env::var("NF_ROLLE").map_or(false, |r| r == "techniker");
+    config::HARD_SETTINGS.write().unwrap().insert(
+        "conn-type".to_owned(),
+        if technician { "outgoing" } else { "incoming" }.to_owned(),
+    );
+    if technician {
+        return;
+    }
+    // Kunden nehmen jede Verbindung selbst an, es gibt kein Kennwort.
+    config::OVERWRITE_SETTINGS
+        .write()
+        .unwrap()
+        .insert("approve-mode".to_owned(), "click".to_owned());
+    config::BUILTIN_SETTINGS
+        .write()
+        .unwrap()
+        .insert("hide-security-settings".to_owned(), "Y".to_owned());
+    config::OVERWRITE_LOCAL_SETTINGS
+        .write()
+        .unwrap()
+        .insert("disable-floating-window".to_owned(), "Y".to_owned());
 }
 
 pub fn load_custom_client() {

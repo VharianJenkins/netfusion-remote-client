@@ -12,6 +12,20 @@ der **AGPL-3.0**; der vollständige Quellcode aller Änderungen liegt in diesem 
   (`src/common.rs`, Funktion `apply_netfusion_branding`), Servereinstellungen für Kunden ausgeblendet
 - Eigener Build-Workflow `.github/workflows/netfusion-build.yml` (nur Windows)
 
+- Zwei Android-Apps aus demselben Code (`flutter/lib/netfusion`, `NfTresor.kt`). Die Umgebungsvariable
+  `NF_ROLLE` beim Gradle-Build wählt die App:
+  - `kunde` (`eu.netfusion.remote.kunde`): Zustimmung einholen, Bildschirm freigeben. Kann keine
+    anderen Geräte steuern, jede Verbindung wird am Gerät angenommen, es gibt kein Kennwort.
+  - `techniker` (`eu.netfusion.remote.techniker`): Geräteliste, Verbinden, Sitzungsprotokoll. Gibt
+    selbst nichts frei. Token und Geräte-Schlüssel liegen verschlüsselt im Android Keystore und
+    werden erst nach der Bildschirmsperre lesbar.
+
+## Android-Build
+
+*Actions → NetFusion Remote – Android → Run workflow*. Nötig sind die beiden Variablen unten und die
+Secrets `ANDROID_SIGNING_KEY` (PKCS12, Base64, Alias `netfusion`) und `ANDROID_KEY_STORE_PASSWORD`.
+Updates müssen immer mit demselben Schlüssel signiert werden.
+
 ## Build
 
 1. Unter *Settings → Secrets and variables → Actions → Variables* setzen:
