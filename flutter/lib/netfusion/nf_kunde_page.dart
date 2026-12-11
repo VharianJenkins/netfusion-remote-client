@@ -117,6 +117,8 @@ class _NfKundePageState extends State<NfKundePage> {
       child: SafeArea(
         child: SingleChildScrollView(
           key: ValueKey(_schritt),
+          // ServerModel blättert bei einer neuen Anfrage hierher
+          controller: _modell.controller,
           padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
           child: Center(
             child: ConstrainedBox(
