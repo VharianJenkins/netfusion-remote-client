@@ -100,6 +100,20 @@ class NfTresor {
   }
 }
 
+/// Geräte-Schlüssel ohne die Geräte, deren Zugriff am Server entzogen wurde. Geräte, die in
+/// der Liste fehlen, bleiben: Ihr Schlüssel ließe sich sonst nicht wiederherstellen.
+Map<String, String> nfOhneEntzogene(
+    Map<String, String> schluessel, List<Map<String, dynamic>> geraete) {
+  final entzogen = {
+    for (final g in geraete)
+      if (g['revoked'] == 1) g['device_id']
+  };
+  return {
+    for (final e in schluessel.entries)
+      if (!entzogen.contains(e.key)) e.key: e.value
+  };
+}
+
 /// Inhalt eines QR-Codes aus der Techniker-Konsole (Bereich „Handy“).
 class NfHandyCode {
   NfHandyCode(this.nummer, this.anzahl, this.token, this.geraete);

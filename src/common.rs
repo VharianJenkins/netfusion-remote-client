@@ -2538,8 +2538,19 @@ fn apply_netfusion_branding() {
             .unwrap()
             .insert("hide-server-settings".to_owned(), "Y".to_owned());
     }
+    disable_foreign_stun_servers();
     #[cfg(target_os = "android")]
     apply_netfusion_android_role();
+}
+
+/// Datenschutz: RustDesk fragt für IPv6 und WebRTC öffentliche STUN-Server (u. a. Google und
+/// Cloudflare) und übermittelt ihnen dabei die IP-Adresse. NetFusion Remote nutzt nur den
+/// eigenen Server. Fest vorgegeben, damit auch die Einstellungen es nicht einschalten können.
+fn disable_foreign_stun_servers() {
+    let mut local = config::OVERWRITE_LOCAL_SETTINGS.write().unwrap();
+    for key in [keys::OPTION_ENABLE_IPV6_PUNCH, keys::OPTION_ENABLE_WEBRTC] {
+        local.insert(key.to_owned(), "N".to_owned());
+    }
 }
 
 /// Aus demselben Code entstehen zwei Android-Apps. MainApplication.kt setzt NF_ROLLE:
@@ -2864,6 +2875,10 @@ async fn test_bind_ipv6() -> ResultType<SocketAddr> {
 }
 
 pub async fn test_ipv6() -> Option<tokio::task::JoinHandle<()>> {
+    // NetFusion Remote: ohne IPv6-Verbindungen auch keine Anfrage an fremde STUN-Server
+    if !get_ipv6_punch_enabled() {
+        return None;
+    }
     {
         // One look and one claim of the minute, under one lock: two connections arriving
         // together would otherwise both find it over and both probe.
@@ -3709,5 +3724,21 @@ mod tests {
         // `decode_id_pk` is the same blob minus the fingerprint, so the field is invisible to
         // non-WebRTC handshakes.
         assert_eq!(decode_id_pk(&signed, &pk).unwrap(), (id, their_pk));
+    }
+}
+
+#[cfg(test)]
+mod netfusion_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn keine_fremden_stun_server() {
+        disable_foreign_stun_servers();
+        // Auch eine gespeicherte Einstellung darf es nicht wieder einschalten
+        LocalConfig::set_option(keys::OPTION_ENABLE_IPV6_PUNCH.to_owned(), "Y".to_owned());
+        LocalConfig::set_option(keys::OPTION_ENABLE_WEBRTC.to_owned(), "Y".to_owned());
+        assert!(!get_ipv6_punch_enabled());
+        assert!(!get_webrtc_enabled());
+        assert!(test_ipv6().await.is_none());
     }
 }

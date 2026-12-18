@@ -124,6 +124,11 @@ class _NfTechnikerPageState extends State<NfTechnikerPage>
     final liste = await NfApi.ruf('GET', '/v1/admin/devices',
         token: _Sitzung.token) as List;
     _Sitzung.geraete = liste.cast<Map<String, dynamic>>();
+    final gueltig = nfOhneEntzogene(_Sitzung.schluessel, _Sitzung.geraete);
+    if (gueltig.length != _Sitzung.schluessel.length) {
+      _Sitzung.schluessel = gueltig;
+      await _speichern();
+    }
   }
 
   Future<void> _speichern() => NfTresor.schreiben(

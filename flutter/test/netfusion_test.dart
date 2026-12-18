@@ -18,6 +18,19 @@ void main() {
     expect(c.geraete, {'111222333': 'ok'});
   });
 
+  test('Schlüssel entzogener Geräte fallen weg', () {
+    final rest = nfOhneEntzogene({
+      '111222333': 'a',
+      '444555666': 'b',
+      '777888999': 'c',
+    }, [
+      {'device_id': '111222333', 'revoked': 0},
+      {'device_id': '444555666', 'revoked': 1},
+    ]);
+    // Ein Gerät, das der Server nicht (mehr) nennt, behält seinen Schlüssel
+    expect(rest, {'111222333': 'a', '777888999': 'c'});
+  });
+
   test('fremde und kaputte Codes', () {
     for (final t in [
       '',

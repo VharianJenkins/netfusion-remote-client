@@ -10,6 +10,8 @@ der **AGPL-3.0**; der vollständige Quellcode aller Änderungen liegt in diesem 
   im Namen erlaubt), eigene Symbole und Dateiinformationen
 - Fest eingebauter eigener ID-/Relay-Server und öffentlicher Server-Schlüssel
   (`src/common.rs`, Funktion `apply_netfusion_branding`), Servereinstellungen für Kunden ausgeblendet
+- Keine Anfragen an fremde STUN-Server: IPv6- und WebRTC-Direktverbindungen sind fest abgeschaltet
+  (`disable_foreign_stun_servers` in `src/common.rs`)
 - Eigener Build-Workflow `.github/workflows/netfusion-build.yml` (nur Windows)
 
 - Zwei Android-Apps aus demselben Code (`flutter/lib/netfusion`, `NfTresor.kt`). Die Umgebungsvariable
