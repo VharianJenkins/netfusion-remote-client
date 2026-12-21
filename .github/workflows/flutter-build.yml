@@ -15,6 +15,10 @@ on:
       windows-only:
         type: boolean
         default: false
+      # NetFusion: false baut EXE und MSI nur als Artefakt des Laufs, ohne Release
+      release:
+        type: boolean
+        default: true
 
 # NOTE: F-Droid builder script 'flutter/build_fdroid.sh' reads environment
 # variables from this workflow!
@@ -128,9 +132,8 @@ jobs:
     needs: [validate-update-metadata-keys]
     runs-on: ubuntu-latest
 
-    permissions:
-      contents: write
-
+    # NetFusion: Rechte kommen vom Aufrufer. Ein festes "contents: write" hier lässt jeden
+    # Aufrufer mit nur lesendem Token schon beim Start scheitern, auch wenn der Job entfällt.
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
@@ -448,7 +451,7 @@ jobs:
 
       - name: Run the Rust tests
         # x86_64 only: the tests are the same code on arm64, and that runner is the slow one.
-        if: ${{ !inputs.upload-artifact && matrix.job.arch == 'x86_64' }}
+        if: ${{ (!inputs.upload-artifact || !inputs.release) && matrix.job.arch == 'x86_64' }}
         shell: bash
         run: |
           # The build's own features, so the tests see the code that ships.
@@ -649,9 +652,18 @@ jobs:
           path: ./SignOutput/rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.msi
           if-no-files-found: error
 
+      - name: Testbau als Artefakt ablegen
+        if: ${{ inputs.upload-artifact && !inputs.release }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: testbau-windows-${{ matrix.job.arch }}
+          path: ./SignOutput
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Publish Release
         uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
-        if: env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA != 'true'
+        if: inputs.release && env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA != 'true'
         with:
           prerelease: true
           tag_name: ${{ env.TAG_NAME }}
@@ -1327,9 +1339,7 @@ jobs:
     concurrency:
       group: signed-update-${{ inputs.upload-tag }}
       cancel-in-progress: false
-    permissions:
-      # Required to inspect and publish signed release assets for the target tag.
-      contents: write
+    # NetFusion: Rechte kommen vom Aufrufer, siehe generate-sbom.
     steps:
       - name: Refuse to replace published update metadata
         shell: bash

@@ -1,0 +1,26 @@
+name: NetFusion Remote – Windows-Testbau
+
+# Baut EXE und MSI wie netfusion-build.yml und führt die Rust-Tests unter Windows aus,
+# veröffentlicht aber nichts: kein Release-Schritt, Token nur lesend, keine Secrets.
+# Das Ergebnis liegt einen Tag als Artefakt "testbau-windows-x86_64" am Lauf.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["pflege/**"]
+    paths-ignore: ["docs/**", "*.md"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: netfusion-testbau-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    uses: ./.github/workflows/flutter-build.yml
+    with:
+      upload-artifact: true
+      windows-only: true
+      release: false
