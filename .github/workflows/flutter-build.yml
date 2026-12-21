@@ -652,6 +652,21 @@ jobs:
           path: ./SignOutput/rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.msi
           if-no-files-found: error
 
+      - name: Programm aus dem MSI starten
+        # Nur auspacken und nach der Version fragen: ohne Installation und ohne Verbindung zum Server
+        if: ${{ inputs.upload-artifact && !inputs.release }}
+        shell: powershell
+        run: |
+          $msi = (Get-ChildItem ./SignOutput/*.msi).FullName
+          $ziel = Join-Path $env:RUNNER_TEMP 'msi-inhalt'
+          $p = Start-Process msiexec -ArgumentList '/a', "`"$msi`"", '/qn', "TARGETDIR=`"$ziel`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "msiexec endete mit $($p.ExitCode)" }
+          $exe = @(Get-ChildItem $ziel -Recurse -Filter NetFusion-Remote.exe)
+          if ($exe.Count -ne 1) { throw "NetFusion-Remote.exe $($exe.Count) mal im MSI gefunden" }
+          $version = (& $exe[0].FullName --version | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0 -or $version -cne $env:VERSION) { throw "Version '$version', erwartet '$env:VERSION'" }
+          Write-Host "Gestartet, Version $version"
+
       - name: Testbau als Artefakt ablegen
         if: ${{ inputs.upload-artifact && !inputs.release }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

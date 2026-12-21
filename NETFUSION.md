@@ -80,7 +80,7 @@ Vor dem Merge müssen auf dem Branch grün sein:
 
 - `ci.yml`: Rust-Tests, darunter `keine_fremden_stun_server`
 - `netfusion-testbau.yml`: Tests und Bau unter Windows
-- `netfusion-android.yml`: `netfusion_test.dart` und beide Apps
+- `netfusion-android.yml`: alle Flutter-Tests, darunter `netfusion_test.dart`, und beide Apps
 
 Danach mit dem neuen Bau die Verbindungstests von Assistent, Konsole und Apps wiederholen. Erst
 `netfusion-build.yml` auf `master` veröffentlicht die Windows-Programme.
