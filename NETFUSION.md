@@ -35,3 +35,49 @@ Updates müssen immer mit demselben Schlüssel signiert werden.
    - `NF_RS_PUB_KEY` – Inhalt von `id_ed25519.pub` des Servers
 2. *Actions → NetFusion Remote – Windows-Build → Run workflow*
 3. EXE und MSI erscheinen unter *Releases → netfusion-latest*.
+
+Testbau ohne Veröffentlichung: *Actions → NetFusion Remote – Windows-Testbau* (`netfusion-testbau.yml`).
+Er startet auch bei jedem Push auf `pflege/**`, führt die Rust-Tests unter Windows aus und legt EXE und
+MSI für einen Tag als Artefakt ab. Sein Token darf nur lesen, ein Release kann er nicht anlegen.
+
+## Workflows
+
+Aktiv sind `ci.yml`, `netfusion-build.yml`, `netfusion-testbau.yml`, `netfusion-android.yml` und
+`update-webpki-roots.yml`, dazu `flutter-build.yml`, `bridge.yml` und
+`third-party-RustDeskTempTopMostWindow.yml`, die nur aufgerufen werden.
+
+Unter `.github/workflows-abgeschaltet/` liegen die übrigen Workflows von RustDesk. GitHub führt sie dort
+nicht aus. Sie bauen für andere Systeme, veröffentlichen unter fremdem Namen oder setzen Regeln des
+RustDesk-Projekts durch.
+
+## Abgleich mit RustDesk
+
+Einmal im Monat und nach jeder Version von RustDesk. Zuletzt geprüft am 21.12.2026 bis Commit
+`bfd51e9259dd838eb6e5e90d7b31de825c477581`, abgezweigt von `689a3d0e9d2298ba9640ad24c74bcb642ee941fe`.
+`hbb_common` steht auf `4aa4ed26519b15ede45ca3fa5b955c687b4cd3ae`, demselben Stand wie im Original.
+
+1. Eigenen Branch `pflege/<thema>` von `master` anlegen und das Original nur lesend holen:
+   `git fetch https://github.com/rustdesk/rustdesk master`
+2. Alle Commits seit der letzten Prüfung durchsehen: `git log <zuletzt geprüft>..FETCH_HEAD`. Dazu
+   `Cargo.lock`, `flutter/pubspec.lock`, den Stand von `libs/hbb_common` und die
+   [Sicherheitsmeldungen](https://github.com/rustdesk/rustdesk/security/advisories). Viele Korrekturen
+   sind im Titel nicht als Sicherheitskorrektur erkennbar, deshalb die Beschreibung lesen.
+3. Je Korrektur festhalten, ob sie Windows oder die Android-Apps betrifft. Nur diese übernehmen, eine
+   je Commit, mit `git cherry-pick -n <commit>` und dem Original-Commit in der Nachricht.
+4. Nach dem Zusammenführen prüfen, dass diese Punkte erhalten sind:
+   - eigener Server und Schlüssel (`apply_netfusion_branding` in `src/common.rs`)
+   - keine fremden STUN-Server (`disable_foreign_stun_servers`, die Abfragen in `test_ipv6` und in
+     `src/rendezvous_mediator.rs`)
+   - beide Android-Rollen (`apply_netfusion_android_role`, `initPages` in `home_page.dart`)
+   - Löschen entzogener Schlüssel (`nfOhneEntzogene` in `flutter/lib/netfusion/nf_api.dart`)
+5. Neue Workflows aus dem Original nach `.github/workflows-abgeschaltet/` verschieben.
+6. Den zuletzt geprüften Commit oben eintragen.
+
+Vor dem Merge müssen auf dem Branch grün sein:
+
+- `ci.yml`: Rust-Tests, darunter `keine_fremden_stun_server`
+- `netfusion-testbau.yml`: Tests und Bau unter Windows
+- `netfusion-android.yml`: `netfusion_test.dart` und beide Apps
+
+Danach mit dem neuen Bau die Verbindungstests von Assistent, Konsole und Apps wiederholen. Erst
+`netfusion-build.yml` auf `master` veröffentlicht die Windows-Programme.
