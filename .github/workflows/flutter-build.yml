@@ -489,6 +489,8 @@ jobs:
         with:
           name: rustdesk-unsigned-windows-${{ matrix.job.arch }}
           path: rustdesk
+          # Testbau: ein Tag. 0 heißt Vorgabe des Repos, wie bisher
+          retention-days: ${{ !inputs.release && 1 || 0 }}
 
       - name: Sign rustdesk files
         if: env.UPLOAD_ARTIFACT == 'true' && env.SIGN_BASE_URL != '-2'
