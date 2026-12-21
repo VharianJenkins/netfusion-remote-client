@@ -1326,7 +1326,7 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
                     value: value,
                     groupValue: currentValue,
                     label: value,
-                    onChanged: locked
+                    onChanged: locked || isOptionFixed(kOptionVerificationMethod)
                         ? null
                         : ((value) async {
                             callback() async {

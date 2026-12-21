@@ -294,6 +294,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     final textColor = Theme.of(context).textTheme.titleLarge?.color;
     final showOneTime = model.approveMode != 'click' &&
         model.verificationMethod != kUsePermanentPassword;
+    // NetFusion Remote: kein Feld für ein Einmalkennwort, das nichts bewirkt
+    if (!showOneTime) return const SizedBox.shrink();
     return Container(
       margin: EdgeInsets.only(left: 20.0, right: 16, top: 13, bottom: 13),
       child: Row(
@@ -411,10 +413,17 @@ class _DesktopHomePageState extends State<DesktopHomePage>
             height: 10.0,
           ),
           if (!isOutgoingOnly)
-            Text(
-              translate("desk_tip"),
-              overflow: TextOverflow.clip,
-              style: Theme.of(context).textTheme.bodySmall,
+            ChangeNotifierProvider.value(
+              value: gFFI.serverModel,
+              child: Consumer<ServerModel>(
+                builder: (context, model, child) => Text(
+                  translate(model.approveMode == 'click'
+                      ? "Accept sessions via click"
+                      : "desk_tip"),
+                  overflow: TextOverflow.clip,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
             ),
           if (isOutgoingOnly)
             Text(

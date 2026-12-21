@@ -2557,8 +2557,21 @@ fn is_same_file(a: &std::path::Path, b: &std::path::Path) -> bool {
     matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
 }
 
+/// Einmalige Sitzung (portable Version): Der Kunde nimmt jede Verbindung am Gerät an.
+/// Dauerhafter Zugriff (installierte Version): Ohne Klick gilt nur das feste Kennwort.
+/// Fest vorgegeben, damit gespeicherte Einstellungen nichts anderes erlauben.
 #[cfg(any(windows, test))]
-fn apply_netfusion_windows_role(_installed: bool) {}
+fn apply_netfusion_windows_role(installed: bool) {
+    let (key, value) = if installed {
+        (keys::OPTION_VERIFICATION_METHOD, "use-permanent-password")
+    } else {
+        (keys::OPTION_APPROVE_MODE, "click")
+    };
+    config::OVERWRITE_SETTINGS
+        .write()
+        .unwrap()
+        .insert(key.to_owned(), value.to_owned());
+}
 
 /// Datenschutz: RustDesk fragt für IPv6 und WebRTC öffentliche STUN-Server (u. a. Google und
 /// Cloudflare) und übermittelt ihnen dabei die IP-Adresse. NetFusion Remote nutzt nur den
