@@ -54,7 +54,9 @@ jobs:
         run: |
           flutter pub get --enforce-lockfile
           flutter analyze --no-fatal-infos --no-fatal-warnings lib/netfusion lib/mobile/pages/home_page.dart
-          flutter test test/netfusion_test.dart
+          # Die Oberfläche braucht dieselbe Flutter-Anpassung wie im Linux- und Windows-Bau
+          git -C "$FLUTTER_ROOT" apply "$GITHUB_WORKSPACE/.github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff"
+          flutter test --timeout 60s
 
   bibliothek:
     name: Bibliothek ${{ matrix.job.abi }}
