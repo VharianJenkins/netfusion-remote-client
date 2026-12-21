@@ -2541,7 +2541,24 @@ fn apply_netfusion_branding() {
     disable_foreign_stun_servers();
     #[cfg(target_os = "android")]
     apply_netfusion_android_role();
+    #[cfg(windows)]
+    apply_netfusion_windows_role(is_installed_client());
 }
+
+#[cfg(windows)]
+fn is_installed_client() -> bool {
+    let installed = crate::platform::windows::get_install_info().3;
+    std::env::current_exe().map_or(false, |exe| is_same_file(&exe, installed.as_ref()))
+}
+
+/// Vergleicht die aufgelösten Pfade, damit Schreibweise und Kurznamen keine Rolle spielen.
+#[cfg(any(windows, test))]
+fn is_same_file(a: &std::path::Path, b: &std::path::Path) -> bool {
+    matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
+}
+
+#[cfg(any(windows, test))]
+fn apply_netfusion_windows_role(_installed: bool) {}
 
 /// Datenschutz: RustDesk fragt für IPv6 und WebRTC öffentliche STUN-Server (u. a. Google und
 /// Cloudflare) und übermittelt ihnen dabei die IP-Adresse. NetFusion Remote nutzt nur den
@@ -3740,5 +3757,55 @@ mod netfusion_tests {
         assert!(!get_ipv6_punch_enabled());
         assert!(!get_webrtc_enabled());
         assert!(test_ipv6().await.is_none());
+    }
+
+    // Ein Test für beide Rollen, weil die festen Vorgaben für den ganzen Prozess gelten.
+    #[test]
+    fn windows_zugang_je_nach_rolle() {
+        use hbb_common::password_security::{
+            approve_mode, permanent_enabled, temporary_enabled, ApproveMode,
+        };
+        const APPROVE: &str = keys::OPTION_APPROVE_MODE;
+        const METHOD: &str = keys::OPTION_VERIFICATION_METHOD;
+        let fixed = |key: &str| config::OVERWRITE_SETTINGS.read().unwrap().contains_key(key);
+        let release = |key: &str| config::OVERWRITE_SETTINGS.write().unwrap().remove(key);
+
+        // Portabel: nur mit Klick, auch wenn früher etwas anderes gespeichert wurde
+        Config::set_option(APPROVE.to_owned(), "password".to_owned());
+        apply_netfusion_windows_role(false);
+        let before = approve_mode();
+        Config::set_option(APPROVE.to_owned(), "password".to_owned());
+        let after = approve_mode();
+        let approve_fixed = fixed(APPROVE);
+        release(APPROVE);
+        Config::set_option(APPROVE.to_owned(), "".to_owned());
+        assert_eq!((before, after), (ApproveMode::Click, ApproveMode::Click));
+        assert!(approve_fixed);
+
+        // Installiert: festes Kennwort ohne Klick, aber kein Einmalkennwort
+        Config::set_option(METHOD.to_owned(), "use-temporary-password".to_owned());
+        apply_netfusion_windows_role(true);
+        let methods = (permanent_enabled(), temporary_enabled());
+        let approve_fixed = fixed(APPROVE);
+        release(METHOD);
+        Config::set_option(METHOD.to_owned(), "".to_owned());
+        assert_eq!(methods, (true, false));
+        assert!(!approve_fixed);
+    }
+
+    #[test]
+    fn installierter_client_wird_am_pfad_erkannt() {
+        let dir = std::env::temp_dir().join(format!("nf-rolle-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        let (installed, portable) = (dir.join("a.exe"), dir.join("b.exe"));
+        std::fs::write(&installed, "").unwrap();
+        std::fs::write(&portable, "").unwrap();
+        let same = is_same_file(&dir.join("sub").join("..").join("a.exe"), &installed);
+        let other = is_same_file(&portable, &installed);
+        let missing = is_same_file(&portable, &dir.join("fehlt.exe"));
+        std::fs::remove_dir_all(&dir).ok();
+        assert!(same);
+        assert!(!other);
+        assert!(!missing);
     }
 }
