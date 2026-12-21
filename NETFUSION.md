@@ -15,6 +15,11 @@ der **AGPL-3.0**; der vollständige Quellcode aller Änderungen liegt in diesem 
 - Zugang unter Windows fest vorgegeben (`apply_netfusion_windows_role` in `src/common.rs`): Die portable
   Version nimmt Verbindungen nur per Klick am Gerät an. Die installierte Version lässt ohne Klick nur das
   feste Kennwort zu, kein Einmalkennwort.
+  - Als installiert gilt nur das Programm im Ordner, den die Installation in der Registry (HKLM) einträgt.
+  - Ein festes Kennwort aus dem Benutzerprofil wird bei der Installation nicht in den Dienst übernommen.
+  - „Seiten wechseln“: Der Rückwechsel ist gesperrt, wo Verbindungen per Klick angenommen werden.
+- Vorgaben kommen nur aus dem Programm. `custom.txt` und Servereinstellungen im Dateinamen werden nicht
+  gelesen, auf keinem System. Beim Abgleich mit RustDesk darf `read_custom_client` nicht zurückkommen.
 - Eigener Build-Workflow `.github/workflows/netfusion-build.yml` (nur Windows)
 
 - Zwei Android-Apps aus demselben Code (`flutter/lib/netfusion`, `NfTresor.kt`). Die Umgebungsvariable
