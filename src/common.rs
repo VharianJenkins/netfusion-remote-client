@@ -2547,8 +2547,19 @@ fn apply_netfusion_branding() {
 
 #[cfg(windows)]
 fn is_installed_client() -> bool {
-    let installed = crate::platform::windows::get_install_info().3;
-    std::env::current_exe().map_or(false, |exe| is_same_file(&exe, installed.as_ref()))
+    let location = crate::platform::windows::get_install_location();
+    std::env::current_exe().map_or(false, |exe| is_installed_exe(&exe, &location))
+}
+
+#[cfg(any(windows, test))]
+fn is_installed_exe(exe: &std::path::Path, location: &str) -> bool {
+    let name = get_app_name();
+    let dir = if location.is_empty() {
+        std::path::Path::new(&std::env::var("ProgramFiles").unwrap_or_default()).join(&name)
+    } else {
+        location.into()
+    };
+    is_same_file(exe, &dir.join(format!("{name}.exe")))
 }
 
 /// Vergleicht die aufgelösten Pfade, damit Schreibweise und Kurznamen keine Rolle spielen.
@@ -2714,8 +2725,11 @@ pub fn read_custom_client(config: &str) {
         log::error!("Failed to decode custom client config");
         return;
     };
-    const KEY: &str = "5Qbwsde3unUcJBtrx9ZkvUmwFNoExHzpryHuPUdqlWM=";
-    let Some(pk) = get_rs_pk(KEY) else {
+    #[cfg(not(test))]
+    let key = "5Qbwsde3unUcJBtrx9ZkvUmwFNoExHzpryHuPUdqlWM=";
+    #[cfg(test)]
+    let key = &encode64(netfusion_tests::custom_client_test_key().0);
+    let Some(pk) = get_rs_pk(key) else {
         log::error!("Failed to parse public key of custom client");
         return;
     };
@@ -3760,6 +3774,79 @@ mod tests {
 #[cfg(test)]
 mod netfusion_tests {
     use super::*;
+
+    pub fn custom_client_test_key() -> (sign::PublicKey, sign::SecretKey) {
+        sign::keypair_from_seed(&sign::Seed([7; 32]))
+    }
+
+    // Läuft in einem eigenen Prozess, weil Vorgaben und Umgebung für den ganzen Prozess gelten.
+    #[test]
+    fn vorgaben_kommen_nicht_von_aussen() {
+        const CHILD: &str = "NF_TEST_VORGABEN";
+        let exe = std::env::current_exe().unwrap();
+        if std::env::var_os(CHILD).is_none() {
+            let out = std::process::Command::new(&exe)
+                .args([
+                    "--exact",
+                    "common::netfusion_tests::vorgaben_kommen_nicht_von_aussen",
+                    "--nocapture",
+                ])
+                .env(CHILD, "1")
+                .output()
+                .unwrap();
+            let text = String::from_utf8_lossy(&out.stdout);
+            let errors = String::from_utf8_lossy(&out.stderr);
+            assert!(out.status.success(), "{text}{errors}");
+            assert!(text.contains("1 passed"), "{text}");
+            return;
+        }
+
+        // Ein gültig signiertes custom.txt neben dem Programm darf nichts bewirken
+        let settings = json!({
+            "password": "von-aussen",
+            "override-settings": {
+                "approve-mode": "password",
+                "verification-method": "use-temporary-password",
+                "allow-logon-screen-password": "Y",
+            },
+        });
+        let signed = sign::sign(settings.to_string().as_bytes(), &custom_client_test_key().1);
+        let file = exe.with_file_name("custom.txt");
+        std::fs::write(&file, encode64(signed)).unwrap();
+        load_custom_client();
+        std::fs::remove_file(&file).unwrap();
+        let get = |map: &RwLock<HashMap<String, String>>, key: &str| {
+            map.read().unwrap().get(key).cloned().unwrap_or_default()
+        };
+        let found = [
+            get(&config::OVERWRITE_SETTINGS, "approve-mode") == "password",
+            get(&config::OVERWRITE_SETTINGS, "verification-method") == "use-temporary-password",
+            get(&config::BUILTIN_SETTINGS, "allow-logon-screen-password") == "Y",
+            get(&config::HARD_SETTINGS, "password") == "von-aussen",
+        ];
+
+        // Als installiert gilt nur der Ordner aus der Registry, nicht einer aus der Umgebung
+        let dir = std::env::temp_dir().join(format!("nf-installiert-{}", std::process::id()));
+        let own = dir.join("Eigener Ordner").join("App");
+        let env = dir.join(get_app_name());
+        let name = format!("{}.exe", get_app_name());
+        for d in [&own, &env] {
+            std::fs::create_dir_all(d).unwrap();
+            std::fs::write(d.join(&name), "").unwrap();
+        }
+        std::env::set_var("ProgramFiles", &dir);
+        let location = own.to_str().unwrap();
+        let from_env = is_installed_exe(&env.join(&name), "");
+        let from_registry = is_installed_exe(&own.join(&name), location);
+        // Das MSI schreibt den Ordner mit abschließendem Trennzeichen
+        let trailing = format!("{location}{}", std::path::MAIN_SEPARATOR);
+        let from_msi = is_installed_exe(&own.join(&name), &trailing);
+        let other = is_installed_exe(&env.join(&name), location);
+        std::fs::remove_dir_all(&dir).ok();
+
+        assert_eq!((found, from_env), ([false; 4], false));
+        assert_eq!((from_registry, from_msi, other), (true, true, false));
+    }
 
     #[tokio::test]
     async fn keine_fremden_stun_server() {

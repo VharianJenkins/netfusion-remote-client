@@ -739,6 +739,10 @@ pub fn core_main() -> Option<CoreMainAction> {
     return Some(CoreMainAction::StartUi(args));
 }
 
+fn without_imported_password(config: config::Config, _current: config::Config) -> config::Config {
+    config
+}
+
 fn import_config(path: &str) {
     use hbb_common::{config::*, get_exe_time, get_modified_time};
     let path2 = path.replace(".toml", "2.toml");
@@ -753,6 +757,7 @@ fn import_config(path: &str) {
     if get_modified_time(&path) > get_modified_time(&Config::file())
         && get_modified_time(&path) < get_exe_time()
     {
+        let config = without_imported_password(config, load_path(Config::file()));
         if store_path(Config::file(), config).is_err() {
             log::info!("config written");
         }
@@ -926,4 +931,22 @@ fn parse_silent_install_args(args: &[String]) -> (Option<bool>, bool) {
 fn is_quick_support_exe(exe: &str) -> bool {
     let exe = exe.to_lowercase();
     exe.contains("-qs-") || exe.contains("-qs.exe") || exe.contains("_qs.exe")
+}
+
+#[cfg(test)]
+mod netfusion_tests {
+    use super::*;
+
+    #[test]
+    fn import_uebernimmt_kein_festes_kennwort() {
+        let load = |id: &str, password: &str, salt: &str| -> config::Config {
+            let value = serde_json::json!({ "enc_id": id, "password": password, "salt": salt });
+            serde_json::from_value(value).unwrap()
+        };
+        let imported = without_imported_password(load("neu", "alt", "a"), load("x", "", ""));
+        assert!(imported == load("neu", "", ""));
+        // Ein bereits eingerichteter Dienst behält sein Kennwort
+        let imported = without_imported_password(load("neu", "alt", "a"), load("x", "dienst", "d"));
+        assert!(imported == load("neu", "dienst", "d"));
+    }
 }

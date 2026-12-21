@@ -1422,6 +1422,11 @@ fn get_reg_of_hkcr(subkey: &str, name: &str) -> Option<String> {
     None
 }
 
+/// Leer, wenn keine Installation in der Registry (HKLM) eingetragen ist.
+pub fn get_install_location() -> String {
+    get_reg_of(&get_valid_subkey(), "InstallLocation")
+}
+
 pub fn get_install_info() -> (String, String, String, String) {
     get_install_info_with_subkey(get_valid_subkey())
 }
