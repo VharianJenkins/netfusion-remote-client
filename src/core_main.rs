@@ -739,8 +739,18 @@ pub fn core_main() -> Option<CoreMainAction> {
     return Some(CoreMainAction::StartUi(args));
 }
 
-fn without_imported_password(config: config::Config, _current: config::Config) -> config::Config {
-    config
+/// Ein festes Kennwort aus dem Benutzerprofil gilt nicht für den Dienst. Der Dienst behält seines,
+/// damit eine erneute Installation den eingerichteten Zugang nicht löscht.
+fn without_imported_password(config: config::Config, current: config::Config) -> config::Config {
+    let merge = || -> serde_json::Result<config::Config> {
+        let mut value = serde_json::to_value(&config)?;
+        let current = serde_json::to_value(&current)?;
+        for key in ["password", "salt"] {
+            value[key] = current[key].clone();
+        }
+        serde_json::from_value(value)
+    };
+    merge().unwrap_or(current)
 }
 
 fn import_config(path: &str) {
