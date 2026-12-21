@@ -3310,6 +3310,14 @@ impl Connection<'_> {
                                     .await;
                                 return false;
                             }
+                            // NetFusion Remote: Wo jede Verbindung per Klick angenommen wird,
+                            // darf auch der Rückwechsel nicht ohne Klick verbinden.
+                            if password::approve_mode() == ApproveMode::Click {
+                                log::warn!("Rejected switch sides response: click required");
+                                self.send_login_error_before_close("Connection not allowed")
+                                    .await;
+                                return false;
+                            }
                             self.reset_session_scope_for_login();
                             self.handle_login_request_without_validation(&lr).await;
                             // Switching sides authorizes without a password, so it must not bypass
