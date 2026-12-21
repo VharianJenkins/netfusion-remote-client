@@ -12,6 +12,9 @@ der **AGPL-3.0**; der vollständige Quellcode aller Änderungen liegt in diesem 
   (`src/common.rs`, Funktion `apply_netfusion_branding`), Servereinstellungen für Kunden ausgeblendet
 - Keine Anfragen an fremde STUN-Server: IPv6- und WebRTC-Direktverbindungen sind fest abgeschaltet
   (`disable_foreign_stun_servers` in `src/common.rs`)
+- Zugang unter Windows fest vorgegeben (`apply_netfusion_windows_role` in `src/common.rs`): Die portable
+  Version nimmt Verbindungen nur per Klick am Gerät an. Die installierte Version lässt ohne Klick nur das
+  feste Kennwort zu, kein Einmalkennwort.
 - Eigener Build-Workflow `.github/workflows/netfusion-build.yml` (nur Windows)
 
 - Zwei Android-Apps aus demselben Code (`flutter/lib/netfusion`, `NfTresor.kt`). Die Umgebungsvariable
