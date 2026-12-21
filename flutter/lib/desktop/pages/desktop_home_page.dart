@@ -417,9 +417,13 @@ class _DesktopHomePageState extends State<DesktopHomePage>
               value: gFFI.serverModel,
               child: Consumer<ServerModel>(
                 builder: (context, model, child) => Text(
+                  // Nur die portable Version gibt den Freigabemodus fest vor. Gilt ein
+                  // anderer, antwortet der installierte Dienst auf diesem PC.
                   translate(model.approveMode == 'click'
                       ? "Accept sessions via click"
-                      : "desk_tip"),
+                      : isOptionFixed(kOptionApproveMode) && bind.mainIsInstalled()
+                          ? "nf_installed_service_tip"
+                          : "desk_tip"),
                   overflow: TextOverflow.clip,
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
