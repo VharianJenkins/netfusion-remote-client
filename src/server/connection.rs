@@ -899,6 +899,7 @@ impl Connection<'_> {
                                         conn.inner.clone(), conn.can_sub_clipboard_service());
                                 }
                             } else if &name == "audio" {
+                                let enabled = enabled && !Self::audio_refused();
                                 conn.audio = enabled;
                                 conn.send_permission(Permission::Audio, enabled).await;
                                 if conn.authorized {
@@ -2879,6 +2880,9 @@ impl Connection<'_> {
         if enable_prefix_option == keys::OPTION_ENABLE_TUNNEL && config::is_incoming_only() {
             return false;
         }
+        if enable_prefix_option == keys::OPTION_ENABLE_AUDIO && Self::audio_refused() {
+            return false;
+        }
         // NetFusion Remote: Sitzungen werden nicht aufgezeichnet, siehe disable_recording
         if enable_prefix_option == keys::OPTION_ENABLE_RECORD_SESSION {
             return false;
@@ -2908,6 +2912,12 @@ impl Connection<'_> {
             }
         }
         Self::is_permission_enabled_locally(enable_prefix_option)
+    }
+
+    /// NetFusion Remote: Die Kunden-App überträgt keinen Ton und nimmt keinen Sprachanruf an, auch
+    /// wenn der Server es erlaubt. Techniker und Kunde telefonieren.
+    fn audio_refused() -> bool {
+        false
     }
 
     /// Der Schalter im Verbindungsfenster kann die Aufnahme nur verbieten.
@@ -4249,7 +4259,10 @@ impl Connection<'_> {
                     }
                 }
                 Some(message::Union::VoiceCallRequest(request)) => {
-                    if request.is_connect {
+                    if request.is_connect && Self::audio_refused() {
+                        self.send(new_voice_call_response(request.req_timestamp, false))
+                            .await;
+                    } else if request.is_connect {
                         self.voice_call_request_timestamp = Some(
                             NonZeroI64::new(request.req_timestamp)
                                 .unwrap_or(NonZeroI64::new(get_time()).unwrap()),
@@ -4264,29 +4277,13 @@ impl Connection<'_> {
                     // TODO: Maybe we can do a voice call from cm directly.
                 }
                 Some(message::Union::ScreenshotRequest(request)) => {
-                    // Requests are kept until their display is captured, so one that names no
-                    // display would stay in the global map for the life of the process.
-                    if request.display as usize
-                        >= Self::screenshot_source_count(self.video_source())
-                    {
-                        let mut response = ScreenshotResponse::new();
-                        response.sid = request.sid;
-                        response.msg =
-                            "Failed to take screenshot, please try again later.".to_owned();
-                        let mut msg_out = Message::new();
-                        msg_out.set_screenshot_response(response);
-                        self.send(msg_out).await;
-                        return true;
-                    }
-                    if let Some(tx) = self.inner.tx.clone() {
-                        crate::video_service::set_take_screenshot(
-                            self.video_source(),
-                            request.display as _,
-                            request.sid.clone(),
-                            tx,
-                        );
-                        self.refresh_video_display(Some(request.display as usize));
-                    }
+                    // NetFusion Remote: Bildschirmfotos sind abgeschaltet, auch von der Kamera
+                    let mut response = ScreenshotResponse::new();
+                    response.sid = request.sid;
+                    response.msg = crate::common::SCREENSHOTS_DISABLED.to_owned();
+                    let mut msg_out = Message::new();
+                    msg_out.set_screenshot_response(response);
+                    self.send(msg_out).await;
                 }
                 Some(message::Union::PortForwardChannel(ch)) => self.handle_port_forward_channel(ch),
                 Some(message::Union::TerminalAction(action)) => {
@@ -4822,14 +4819,6 @@ impl Connection<'_> {
             VideoSource::Monitor => display_service::get_sync_displays().len(),
             VideoSource::Camera => camera::Cameras::get_sync_cameras().len(),
         }
-    }
-
-    fn screenshot_source_count(video_source: VideoSource) -> usize {
-        #[cfg(all(target_os = "linux", feature = "drm"))]
-        if video_source == VideoSource::Monitor && !crate::platform::linux::is_x11() {
-            return super::wayland::capture_display_count();
-        }
-        Self::video_source_count(video_source)
     }
 
     fn video_source(&self) -> VideoSource {
@@ -7867,6 +7856,71 @@ mod test {
         assert_eq!(rt.block_on(port_forward_login_error()), REFUSED);
     }
 
+    // NetFusion Remote: Die Kunden-App überträgt keinen Ton und lehnt Sprachanrufe sofort ab.
+    #[test]
+    fn kunden_app_uebertraegt_keinen_ton() {
+        const CHILD: &str = "NF_TEST_TON";
+        const AUDIO: &str = keys::OPTION_ENABLE_AUDIO;
+        if std::env::var_os(CHILD).is_none() {
+            let name = "server::connection::test::kunden_app_uebertraegt_keinen_ton";
+            return crate::common::netfusion_tests::run_as_child(CHILD, name);
+        }
+        use hbb_common::{
+            protobuf::Enum, rendezvous_proto::control_permissions::Permission::audio,
+        };
+        *config::APP_NAME.write().unwrap() = format!("NetFusion-Test-{}", std::process::id());
+        assert!(Config::set_permanent_password("Schluessel-1"));
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let allowed_by_server = Some(ControlPermissions {
+            permissions: 2 << (audio.value() * 2),
+            ..Default::default()
+        });
+        let state = || {
+            Config::set_option(AUDIO.to_owned(), "Y".to_owned());
+            [
+                Connection::permission(AUDIO, &None),
+                Connection::permission(AUDIO, &allowed_by_server),
+                config::option2bool(AUDIO, &Config::get_option(AUDIO)),
+            ]
+        };
+        // Antwort auf einen Sprachanruf, None ohne Antwort: Dann wird am Gerät gefragt
+        let call = || {
+            rt.block_on(async {
+                let (error, mut controller) = password_login("Schluessel-1", |_| {}).await;
+                assert_eq!(error, "");
+                let request = msg(|m| {
+                    m.set_voice_call_request(VoiceCallRequest {
+                        req_timestamp: 7,
+                        is_connect: true,
+                        ..Default::default()
+                    })
+                });
+                controller.send(&request).await.unwrap();
+                hbb_common::timeout(2000, async {
+                    loop {
+                        let frame = controller.next().await?.ok()?;
+                        let message = Message::parse_from_bytes(&frame).unwrap();
+                        if let Some(message::Union::VoiceCallResponse(r)) = message.union {
+                            return Some((r.req_timestamp, r.accepted));
+                        }
+                    }
+                })
+                .await
+                .ok()
+                .flatten()
+            })
+        };
+        let elsewhere = (state(), call());
+        crate::common::apply_netfusion_android_role(false);
+        config::OVERWRITE_SETTINGS.write().unwrap().remove("approve-mode");
+        let customer = (state(), call());
+        if let Some(dir) = Config::file().parent() {
+            std::fs::remove_dir_all(dir).ok();
+        }
+        assert_eq!(elsewhere, ([true; 3], None));
+        assert_eq!(customer, ([false; 3], Some((7, false))));
+    }
+
     // NetFusion Remote: Ein gespeicherter Freigabemodus "password" wirkt wie "Beides". Ohne
     // Schlüssel wird am Gerät gefragt, mit Schlüssel gilt der Schlüssel.
     #[test]
@@ -7952,6 +8006,8 @@ mod test {
                 config::option2bool(RECORD, &Config::get_option(RECORD)),
                 crate::server::video_service::records_incoming(),
                 LocalConfig::get_bool_option(OUTGOING),
+                !crate::common::recording_disabled(),
+                LocalConfig::get_option(keys::OPTION_HIDE_RECORDING_BUTTON) != "Y",
             ]
         };
         let mut results = Vec::new();
@@ -7959,6 +8015,7 @@ mod test {
             (|| apply_netfusion_windows_role(false)) as fn(),
             || apply_netfusion_windows_role(true),
             || apply_netfusion_android_role(false),
+            || apply_netfusion_android_role(true),
         ] {
             config::OVERWRITE_SETTINGS.write().unwrap().clear();
             config::OVERWRITE_LOCAL_SETTINGS.write().unwrap().clear();
@@ -7973,7 +8030,56 @@ mod test {
         if let Some(dir) = Config::file().parent() {
             std::fs::remove_dir_all(dir).ok();
         }
-        assert_eq!(results, [([false; 6], [false; 6]); 3]);
+        assert_eq!(results, [([false; 8], [false; 8]); 4]);
+    }
+
+    // NetFusion Remote: Das Gerät lehnt Bildschirmfotos ab, vom Bildschirm und von der Kamera. Der
+    // Techniker bekommt eine Antwort, statt zu warten.
+    #[test]
+    fn bildschirmfotos_werden_immer_abgelehnt() {
+        const CHILD: &str = "NF_TEST_BILDSCHIRMFOTOS";
+        if std::env::var_os(CHILD).is_none() {
+            let name = "server::connection::test::bildschirmfotos_werden_immer_abgelehnt";
+            return crate::common::netfusion_tests::run_as_child(CHILD, name);
+        }
+        *config::APP_NAME.write().unwrap() = format!("NetFusion-Test-{}", std::process::id());
+        crate::common::apply_netfusion_windows_role(true);
+        assert!(Config::set_permanent_password("Schluessel-1"));
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let ask = |scope: fn(&mut LoginRequest)| {
+            rt.block_on(async {
+                let (_, mut controller) = password_login("Schluessel-1", scope).await;
+                let request = msg(|m| {
+                    m.set_screenshot_request(ScreenshotRequest {
+                        sid: "nf-sid".to_owned(),
+                        ..Default::default()
+                    })
+                });
+                controller.send(&request).await.unwrap();
+                hbb_common::timeout(5000, async {
+                    loop {
+                        let frame = controller.next().await?.ok()?;
+                        let message = Message::parse_from_bytes(&frame).unwrap();
+                        if let Some(message::Union::ScreenshotResponse(r)) = message.union {
+                            return Some((r.sid, r.msg, r.data.len()));
+                        }
+                    }
+                })
+                .await
+                .ok()
+                .flatten()
+            })
+        };
+        let answers = [ask(|_| {}), ask(|lr| lr.set_view_camera(ViewCamera::default()))];
+        if let Some(dir) = Config::file().parent() {
+            std::fs::remove_dir_all(dir).ok();
+        }
+        let refused = (
+            "nf-sid".to_owned(),
+            crate::common::SCREENSHOTS_DISABLED.to_owned(),
+            0,
+        );
+        assert_eq!(answers, [Some(refused.clone()), Some(refused)]);
     }
 
     // NetFusion Remote: Ohne ausgehandelten Schlüssel beginnt keine Sitzung. Passt der beim Server
@@ -8043,12 +8149,32 @@ mod test {
     }
 
     async fn password_login_error(password: &str) -> String {
+        password_login(password, |lr| lr.set_file_transfer(FileTransfer::default()))
+            .await
+            .0
+    }
+
+    /// Fehlertext der Anmeldung, leer bei Erfolg, und die Verbindung des Steuernden
+    async fn password_login(
+        password: &str,
+        scope: impl Fn(&mut LoginRequest),
+    ) -> (String, Stream) {
         let (served, mut controller, addr) = stalled_incoming().await;
         let server = crate::server::new_for_test();
         tokio::spawn(async move {
             crate::server::create_tcp_connection(server, served, addr, false, Default::default())
                 .await
         });
+        let error = answer_login(&mut controller, password, scope).await;
+        (error, controller)
+    }
+
+    /// Meldet sich mit dem Kennwort an, sobald das Gerät danach fragt
+    async fn answer_login(
+        controller: &mut Stream,
+        password: &str,
+        scope: impl Fn(&mut LoginRequest),
+    ) -> String {
         hbb_common::timeout(10_000, async {
             loop {
                 let frame = controller.next().await.expect("Antwort vor dem Schließen");
@@ -8066,7 +8192,7 @@ mod test {
                             password: hasher.finalize().to_vec().into(),
                             ..Default::default()
                         };
-                        lr.set_file_transfer(FileTransfer::default());
+                        scope(&mut lr);
                         controller
                             .send(&msg(|m| m.set_login_request(lr)))
                             .await
@@ -8079,6 +8205,134 @@ mod test {
         })
         .await
         .expect("Antwort auf die Anmeldung")
+    }
+
+    // NetFusion Remote: Portweiterleitung nur mit Mux. Sonst lehnt das Gerät mit einer Meldung ab. Auf
+    // der Leitung steht auch nach der Anmeldung kein Klartext.
+    #[test]
+    fn portweiterleitung_nur_mit_mux() {
+        const CHILD: &str = "NF_TEST_MUX";
+        const DATA: &[u8] = b"nutzdaten-im-klartext";
+        if std::env::var_os(CHILD).is_none() {
+            let name = "server::connection::test::portweiterleitung_nur_mit_mux";
+            return crate::common::netfusion_tests::run_as_child(CHILD, name);
+        }
+        use crate::port_forward_mux::{data_msg, open_msg, CHANNEL_WINDOW};
+        use hbb_common::{
+            sodiumoxide::crypto::sign,
+            tokio::{
+                io::{AsyncReadExt, AsyncWriteExt},
+                net::{TcpListener, TcpStream},
+            },
+        };
+        *config::APP_NAME.write().unwrap() = format!("NetFusion-Test-{}", std::process::id());
+        crate::common::apply_netfusion_windows_role(true);
+        assert!(Config::set_permanent_password("Schluessel-1"));
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let (server_pk, server_sk) = sign::gen_keypair();
+        // Fehlertext, ob die Daten zurückkamen, und ob sie lesbar auf der Leitung standen
+        let forward = |multiplex: bool| {
+            rt.block_on(async {
+                // Dienst am Gerät, der alles zurückschickt
+                let service = TcpListener::bind("127.0.0.1:0").await.unwrap();
+                let port = service.local_addr().unwrap().port();
+                tokio::spawn(async move {
+                    let (mut socket, _) = service.accept().await.unwrap();
+                    let mut buf = [0; 1024];
+                    while let Ok(n @ 1..) = socket.read(&mut buf).await {
+                        socket.write_all(&buf[..n]).await.unwrap();
+                    }
+                });
+                // Leitung zwischen beiden Seiten, die alles mitschreibt
+                let near = TcpListener::bind("127.0.0.1:0").await.unwrap();
+                let far = TcpListener::bind("127.0.0.1:0").await.unwrap();
+                let near_addr = near.local_addr().unwrap().to_string();
+                let far_addr = far.local_addr().unwrap();
+                let wire = Arc::new(Mutex::new(Vec::<u8>::new()));
+                let record = wire.clone();
+                tokio::spawn(async move {
+                    let (a, _) = near.accept().await.unwrap();
+                    let b = TcpStream::connect(far_addr).await.unwrap();
+                    let (a, b) = (a.into_split(), b.into_split());
+                    for (mut from, mut to) in [(a.0, b.1), (b.0, a.1)] {
+                        let record = record.clone();
+                        tokio::spawn(async move {
+                            let mut buf = [0; 1024];
+                            while let Ok(n @ 1..) = from.read(&mut buf).await {
+                                record.lock().unwrap().extend_from_slice(&buf[..n]);
+                                if to.write_all(&buf[..n]).await.is_err() {
+                                    break;
+                                }
+                            }
+                        });
+                    }
+                });
+                let mut controller =
+                    hbb_common::socket_client::connect_tcp_local(near_addr, None, 3000)
+                        .await
+                        .unwrap();
+                let (accepted, addr) = far.accept().await.unwrap();
+                let served = Stream::Tcp(hbb_common::tcp::FramedStream::from(accepted, addr));
+                let server = crate::server::new_for_test();
+                tokio::spawn(async move {
+                    let meta = Default::default();
+                    crate::server::create_tcp_connection(server, served, addr, true, meta).await
+                });
+                let id = Config::get_id();
+                let id_pk = IdPk {
+                    id: id.clone(),
+                    pk: Config::get_key_pair().1.into(),
+                    ..Default::default()
+                };
+                let confirmed = sign::sign(&id_pk.write_to_bytes().unwrap(), &server_sk);
+                let key = crate::encode64(server_pk.0);
+                crate::client::Client::secure_connection(&id, confirmed, &key, &mut controller)
+                    .await
+                    .unwrap();
+                assert!(controller.is_secured());
+                let error = answer_login(&mut controller, "Schluessel-1", |lr| {
+                    lr.set_port_forward(PortForward {
+                        host: "127.0.0.1".to_owned(),
+                        port: port.into(),
+                        multiplex,
+                        ..Default::default()
+                    })
+                })
+                .await;
+                if multiplex {
+                    let open = open_msg(1, "127.0.0.1", port.into(), CHANNEL_WINDOW);
+                    controller.send(&open).await.unwrap();
+                    controller.send(&data_msg(1, DATA.into())).await.unwrap();
+                } else {
+                    // So hat ein Techniker ohne Mux die Daten geschickt
+                    controller.set_raw();
+                    controller.send_bytes(DATA.into()).await.ok();
+                }
+                let returned = hbb_common::timeout(3000, async {
+                    while let Some(Ok(frame)) = controller.next().await {
+                        if frame.windows(DATA.len()).any(|w| w == DATA) {
+                            return true;
+                        }
+                    }
+                    false
+                })
+                .await
+                .unwrap_or(false);
+                let wire = wire.lock().unwrap();
+                assert!(!wire.is_empty());
+                // Was der Testclient ohne Mux selbst schickt, zählt nicht, nur die Antwort darauf
+                let readable = wire.windows(DATA.len()).filter(|w| *w == DATA).count();
+                (error, returned, readable > usize::from(!multiplex))
+            })
+        };
+        let results = [forward(false), forward(true)];
+        if let Some(dir) = Config::file().parent() {
+            std::fs::remove_dir_all(dir).ok();
+        }
+        let refused = crate::common::PORT_FORWARD_UPDATE.to_owned();
+        assert_eq!(results, [(refused, false, false), (String::new(), true, false)]);
+        let text = crate::common::PORT_FORWARD_UPDATE;
+        assert_ne!(crate::lang::translate_locale(text.to_owned(), "en"), text);
     }
 
     async fn port_forward_login_error() -> String {

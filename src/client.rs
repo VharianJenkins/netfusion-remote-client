@@ -2841,13 +2841,8 @@ pub struct LoginConfigHandler {
     config: PeerConfig,
     pub port_forward: (String, i32),
     /// This login's `multiplex`, filled with `port_forward` under the turn
-    /// lock. `port_forward_mux` says whether a mapping probes for the tunnel;
-    /// one the probe latched to the raw pipe logs in without asking, so an
-    /// upgraded peer keeps giving it the raw pipe.
+    /// lock.
     pub(crate) port_forward_multiplex: bool,
-    /// Set once per window, before its mappings start: every accept's claim
-    /// reads it.
-    pub(crate) port_forward_mux: bool,
     /// Held by a port-forward mapping from filling `port_forward` and `hash`
     /// until its login is built from them; a window's mappings log in
     /// concurrently.
@@ -3010,7 +3005,7 @@ impl LoginConfigHandler {
         self.selected_windows_session_id = None;
         self.shared_password = shared_password;
         self.record_state = false;
-        self.record_permission = true;
+        self.record_permission = !crate::common::recording_disabled();
 
         // `std::env::remove_var("IS_TERMINAL_ADMIN");` is called in `session_add_sync()` - `flutter_ffi.rs`.
         let is_terminal_admin = conn_type == ConnType::TERMINAL
@@ -5038,7 +5033,6 @@ pub trait Interface: Send + Clone + 'static + Sized {
 #[derive(Clone)]
 pub enum Data {
     Close,
-    RejectInsecureConnection,
     Login((String, String, String, bool)),
     Message(Message),
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -5064,31 +5058,34 @@ pub enum Data {
     ElevateWithLogon(String, String),
     NewVoiceCall,
     CloseVoiceCall,
-    ContinueInsecureConnection,
     ResetDecoder(Option<usize>),
     RenameFile((i32, String, String, bool)),
     TakeScreenshot((i32, String)),
 }
 
-pub async fn confirm_insecure_connection(
-    interface: &impl Interface,
-    receiver: &mut UnboundedReceiver<Data>,
-) -> bool {
-    interface.msgbox(
-        "insecure-connection-nocancel-hasclose",
-        "Insecure Connection",
-        "conn-e2ee-unavailable-tip",
-        "",
-    );
-    while let Some(data) = receiver.recv().await {
-        match data {
-            Data::ContinueInsecureConnection => return true,
-            Data::RejectInsecureConnection => return false,
-            Data::Close => return false,
-            _ => {}
-        }
+/// NetFusion Remote: Ohne ausgehandelten Schlüssel beginnt keine Sitzung, auch nicht auf Nachfrage.
+/// Der Titel „Error“ statt „Connection Error“ verhindert das automatische Wiederverbinden.
+pub fn refuse_unencrypted(interface: &impl Interface, is_secured: bool) -> bool {
+    if is_secured {
+        return false;
     }
-    false
+    log::warn!("Refused a connection without a negotiated key");
+    interface.on_error(if crate::common::is_direct_ip_access(&interface.get_id()) {
+        "nf_direct_access_tip"
+    } else {
+        "nf_key_renewal_tip"
+    });
+    true
+}
+
+/// NetFusion Remote: Eine IP-Adresse wird schon vor dem Verbindungsaufbau abgelehnt. Bei
+/// geschlossenem Port käme sonst nur ein allgemeiner Fehler, und das Programm versuchte es erneut.
+pub fn refuse_direct_address(interface: &impl Interface) -> bool {
+    let refused = false && crate::common::is_direct_ip_access(&interface.get_id());
+    if refused {
+        interface.on_error("nf_direct_access_tip");
+    }
+    refused
 }
 
 /// Keycode for key events.

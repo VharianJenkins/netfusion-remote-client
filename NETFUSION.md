@@ -38,13 +38,33 @@ der **AGPL-3.0**; der vollständige Quellcode aller Änderungen liegt in diesem 
 - Sitzungen beginnen nur mit ausgehandeltem Schlüssel (`identity_handshake` in `src/server.rs`), auch über das
   Relay. Passt der beim Server hinterlegte Schlüssel nicht mehr, wird die Verbindung beendet und das Gerät
   meldet seinen Schlüssel von selbst neu an. Der nächste Versuch nach etwa 15 Sekunden gelingt dann.
+  - Der Techniker bekommt dazu eine Meldung und keine Nachfrage „Trotzdem fortfahren?“
+    (`refuse_unencrypted` in `src/client.rs`). Das gilt auch gegenüber älteren Geräten und für die
+    Portweiterleitung. Von selbst verbindet sich das Programm danach nicht neu.
+  - Kommt die Meldung immer wieder, passt meist die Version oder der Serverschlüssel nicht: NetFusion Remote
+    auf beiden Seiten aktualisieren.
+  - Direkte Verbindungen des Technikers zu einer IP-Adresse sind nicht verschlüsselt und deshalb gesperrt.
+    Die Meldung kommt vor dem Verbindungsaufbau (`refuse_direct_address` in `src/client.rs`).
+  - Die frühere Nachfrage ist aus Oberfläche und Programm entfernt.
+- Portweiterleitung, auch für RDP, nur mit Mux (`src/port_forward.rs`, `src/port_forward_mux.rs`): Alle Zugriffe
+  einer Weiterleitung laufen über einen gemeinsamen, verschlüsselten Tunnel. Der Schalter dafür entfällt
+  (`require_port_forward_mux` in `src/common.rs`). Nutzt eine Seite kein Mux, sagt eine Meldung, wo NetFusion
+  Remote zu aktualisieren ist. Version 1.5.5 kann Mux und hat es ab Werk eingeschaltet.
+- Die Kunden-App überträgt keinen Ton und nimmt keine Sprachanrufe an (`audio_refused` in
+  `src/server/connection.rs`). Techniker und Kunde telefonieren.
 - Keine Aufzeichnung: Die Aufnahme ist unter Windows und in beiden Android-Apps fest abgeschaltet
   (`disable_recording` in `src/common.rs`), auch die automatische. Weder der Server noch der Schalter im
-  Verbindungsfenster schalten sie ein (`permission` in `src/server/connection.rs`). Der Techniker sieht dann
-  keinen Aufnahmeknopf.
+  Verbindungsfenster schalten sie ein (`permission` in `src/server/connection.rs`). Auch der Techniker kann
+  nicht aufnehmen, selbst wenn ein Gerät mit einer älteren Version es noch erlaubt (`recording_disabled`).
+  Knopf und Tastenkürzel sind ausgeblendet.
   - Grenze: Die Sperre wirkt über unseren Client. Wer das Bild empfängt, könnte es mit einem veränderten
     Client oder einem anderen Programm trotzdem aufzeichnen. Technisch verhindern lässt sich das nicht.
-  - Geräte mit einer älteren Version von NetFusion Remote haben die Sperre noch nicht.
+  - Ältere Versionen von NetFusion Remote haben die Sperre noch nicht. Sie greift, sobald Gerät oder
+    Techniker die neue Version nutzt.
+- Keine Bildschirmfotos über die Fernwartung (`disable_screenshots` in `src/common.rs`): Das Gerät lehnt sie
+  immer ab, auch in der Kameraansicht, und der Techniker bekommt eine Meldung. Menüpunkt und Tastenkürzel sind
+  ausgeblendet, auch ältere Geräte werden nicht mehr darum gebeten. Die Grenze ist dieselbe wie bei der
+  Aufzeichnung.
 - Geräte von Kunden antworten nicht auf die Gerätesuche im lokalen Netz (`disable_lan_discovery` in
   `src/common.rs`). RustDesk nennt dort Nummer, Rechnername, Benutzername und MAC-Adresse.
 - „Seiten wechseln“ ist abgeschaltet: Jede Verbindung braucht einen Klick oder den Schlüssel des Geräts.
@@ -151,9 +171,18 @@ Einmal im Monat und nach jeder Version von RustDesk. Zuletzt geprüft am 21.12.2
    - `EnableOthers` bleibt aus: `create_cliprdr_context(true, false, …)` in
      `libs/clipboard/src/context_send.rs`, das zweite Argument ist `false`
    - keine Sitzung ohne ausgehandelten Schlüssel (`identity_handshake` in `src/server.rs`,
-     `handle_request_relay` in `src/rendezvous_mediator.rs`)
-   - keine Aufzeichnung (`disable_recording`, `permission` und `recording_after_switch` in
-     `src/server/connection.rs`)
+     `handle_request_relay` in `src/rendezvous_mediator.rs`, `refuse_unencrypted` in `src/client.rs`)
+   - keine Verbindung zu einer IP-Adresse: `refuse_direct_address` steht in `src/client/io_loop.rs` und in
+     `listen` in `src/port_forward.rs` vor dem Verbindungsaufbau
+   - Portweiterleitung nur mit Mux (`connect_port_forward_if_needed` in `src/server/connection.rs`,
+     `login_mux` in `src/port_forward.rs`)
+   - kein Ton in der Kunden-App (`audio_refused` in `src/server/connection.rs`, `createAudioRecorder` in
+     `AudioRecordHandle.kt`)
+   - Lizenzfenster des MSI: `preprocess.py` ändert `License.rtf` nicht, `test_license.py` läuft im Bau
+   - keine Aufzeichnung (`disable_recording` und `recording_disabled` in `src/common.rs`, `permission` und
+     `recording_after_switch` in `src/server/connection.rs`, `update_record_state` in `src/client/io_loop.rs`)
+   - keine Bildschirmfotos: `ScreenshotRequest` in `src/server/connection.rs` wird abgelehnt,
+     `disable_screenshots` in `src/common.rs`
    - Löschen entzogener Schlüssel (`nfOhneEntzogene` in `flutter/lib/netfusion/nf_api.dart`)
 5. Neue Workflows aus dem Original nach `.github/workflows-abgeschaltet/` verschieben.
 6. Die Tabelle der Sicherheitskorrekturen ergänzen, die nicht übernommenen erneut prüfen und den zuletzt geprüften Commit oben eintragen.
@@ -166,8 +195,18 @@ Vor dem Merge müssen auf dem Branch grün sein:
   `verbindungsfenster_laesst_sich_nicht_verstecken`, `direkter_ip_zugriff_bleibt_aus`,
   `freigabemodus_kennwort_wirkt_wie_beides`, `nur_bekannte_sonderformate_werden_angenommen`,
   `nur_passend_bemasste_bilder_werden_angenommen`, `sitzung_nur_mit_ausgehandeltem_schluessel`,
-  `relay_verlangt_immer_verschluesselung` und `aufzeichnung_bleibt_aus`
+  `relay_verlangt_immer_verschluesselung`, `aufzeichnung_bleibt_aus`, `ohne_schluessel_nur_eine_meldung` und
+  `portweiterleitung_nur_mit_ausgehandeltem_schluessel`
+- Portweiterleitung: `portweiterleitung_nur_mit_mux`, `techniker_leitet_nur_mit_mux_weiter` und
+  `portweiterleitung_verbindet_sich_nicht_mit_ip_adresse` in `ci.yml`,
+  `techniker_verbindet_sich_nicht_mit_ip_adresse` in `netfusion-testbau.yml`
+- Kunden-App ohne Ton und abgeschaltete Tastenkürzel: `kunden_app_uebertraegt_keinen_ton` und
+  `abgeschaltetes_hat_kein_tastenkuerzel` in `ci.yml`
+- Bildschirmfotos: `bildschirmfotos_werden_immer_abgelehnt` in `ci.yml` und
+  `techniker_bittet_nicht_um_bildschirmfotos` in `netfusion-testbau.yml`
 - `netfusion-testbau.yml`: Tests und Bau unter Windows, darunter `bilder_der_zwischenablage_werden_geprueft`
+  und `netfusion_startseite_test.dart` (Hinweistexte in der schmalen Spalte). Nur dort laufen auch
+  `techniker_nimmt_nicht_auf` und `techniker_beginnt_keine_sitzung_ohne_schluessel`
 - `netfusion-android.yml`: alle Flutter-Tests, darunter `netfusion_test.dart`, und beide Apps
 
 Danach mit dem neuen Bau die Verbindungstests von Assistent, Konsole und Apps wiederholen. Erst

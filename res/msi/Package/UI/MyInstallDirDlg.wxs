@@ -27,7 +27,7 @@
                 <Control Id="ChkBoxDesktopShortcuts" Type="CheckBox" X="20" Y="140" Width="290" Height="17" Property="DESKTOPSHORTCUTS" CheckBoxValue="1" Text="!(loc.MyInstallDirDlgDesktopShortcuts)" />
                 <Control Id="ChkBoxInstallPrinter" Type="CheckBox" X="20" Y="158" Width="290" Height="17" Property="PRINTER" CheckBoxValue="1" Text="!(loc.MyInstallDirDlgPrinter)" />
 
-                <Control Id="PermanentAccessHint" Type="Text" X="20" Y="180" Width="330" Height="50" NoPrefix="yes" Text="!(loc.MyInstallDirDlgPermanentAccessDe)&#13;&#10;!(loc.MyInstallDirDlgPermanentAccess)" />
+                <Control Id="PermanentAccessHint" Type="Text" X="20" Y="177" Width="335" Height="55" NoPrefix="yes" Text="!(loc.MyInstallDirDlgPermanentAccessDe)&#13;&#10;!(loc.MyInstallDirDlgPermanentAccess)" />
             </Dialog>
         </UI>
     </Fragment>

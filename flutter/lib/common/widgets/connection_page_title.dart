@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 
 import '../../common.dart';
 
+// NetFusion Remote: Der Hinweis nennt nur die Nummer. IP-Adressen und fremde Server sind gesperrt.
 Widget getConnectionPageTitle(BuildContext context, bool isWeb) {
   return Row(
     children: [
@@ -20,7 +21,7 @@ Widget getConnectionPageTitle(BuildContext context, bool isWeb) {
           ).marginOnly(right: 4),
           Tooltip(
             waitDuration: Duration(milliseconds: 300),
-            message: translate(isWeb ? "web_id_input_tip" : "id_input_tip"),
+            message: translate("nf_id_input_tip"),
             child: Icon(
               Icons.help_outline_outlined,
               size: 16,

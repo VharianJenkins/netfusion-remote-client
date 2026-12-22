@@ -1429,15 +1429,6 @@ impl<T: InvokeUiSession> Session<T> {
         self.send(Data::Close);
     }
 
-    pub fn continue_insecure_connection(&self, continue_insecure: bool) {
-        let data = if continue_insecure {
-            Data::ContinueInsecureConnection
-        } else {
-            Data::RejectInsecureConnection
-        };
-        self.send(data);
-    }
-
     fn try_auto_start_job_str(is_reconnected: bool, job_str: &str) -> Option<String> {
         if is_reconnected {
             let job_str = job_str.trim();
@@ -1981,7 +1972,6 @@ pub async fn io_loop<T: InvokeUiSession>(handler: Session<T>, round: u32) {
     let key = crate::get_key(false).await;
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     if handler.is_port_forward() {
-        handler.lc.write().unwrap().port_forward_mux = crate::port_forward::mux_enabled();
         if handler.is_rdp() {
             let port = handler
                 .get_option("rdp_port".to_owned())

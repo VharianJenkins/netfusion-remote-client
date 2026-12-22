@@ -2562,6 +2562,7 @@ fn apply_netfusion_branding() {
         .write()
         .unwrap()
         .insert("hide-toolbar-switch-sides".to_owned(), "Y".to_owned());
+    disable_screenshots();
     disable_foreign_stun_servers();
     #[cfg(target_os = "android")]
     {
@@ -2627,14 +2628,40 @@ fn disable_recording() {
         overwrite.insert(key.to_owned(), "N".to_owned());
     }
     drop(overwrite);
-    config::OVERWRITE_LOCAL_SETTINGS
-        .write()
-        .unwrap()
-        .insert(keys::OPTION_ALLOW_AUTO_RECORD_OUTGOING.to_owned(), "N".to_owned());
+    let mut overwrite = config::OVERWRITE_LOCAL_SETTINGS.write().unwrap();
+    overwrite.insert(keys::OPTION_ALLOW_AUTO_RECORD_OUTGOING.to_owned(), "N".to_owned());
+    overwrite.insert(keys::OPTION_HIDE_RECORDING_BUTTON.to_owned(), "Y".to_owned());
 }
 
-/// Eingehende Verbindungen kommen nur über den eigenen Server. Ausgehende
-/// Verbindungen des Technikers sind davon nicht betroffen.
+/// Gilt auch für den Techniker, wenn ein älteres Gerät die Aufnahme noch erlaubt.
+pub fn recording_disabled() -> bool {
+    config::OVERWRITE_SETTINGS
+        .read()
+        .unwrap()
+        .get(keys::OPTION_ENABLE_RECORD_SESSION)
+        .map_or(false, |v| v == "N")
+}
+
+/// Antwort auf eine Bitte um ein Bildschirmfoto. Der deutsche Satz ist zugleich der Schlüssel in
+/// src/lang, damit auch ältere Versionen ihn verständlich anzeigen.
+pub const SCREENSHOTS_DISABLED: &str = "Bildschirmfotos sind in NetFusion Remote abgeschaltet.";
+
+/// Datenschutz: Das Gerät lehnt Bildschirmfotos immer ab (`ScreenshotRequest` in
+/// src/server/connection.rs). Beim Techniker entfallen Menüpunkt und Tastenkürzel, und er bittet
+/// auch ältere Geräte nicht darum.
+pub(crate) fn disable_screenshots() {
+    config::BUILTIN_SETTINGS
+        .write()
+        .unwrap()
+        .insert(keys::OPTION_HIDE_TOOLBAR_SCREENSHOT.to_owned(), "Y".to_owned());
+}
+
+pub fn screenshots_disabled() -> bool {
+    get_builtin_option(keys::OPTION_HIDE_TOOLBAR_SCREENSHOT) == "Y"
+}
+
+/// Eingehende Verbindungen kommen nur über den eigenen Server. Direkte Verbindungen des Technikers
+/// zu einer IP-Adresse beendet `refuse_unencrypted` in src/client.rs.
 #[cfg(any(windows, target_os = "android", test))]
 fn disable_direct_access() {
     config::OVERWRITE_SETTINGS
@@ -2651,6 +2678,19 @@ fn disable_lan_discovery() {
         .write()
         .unwrap()
         .insert(keys::OPTION_ENABLE_LAN_DISCOVERY.to_owned(), "N".to_owned());
+}
+
+/// Meldung für einen Techniker, dessen Version die Portweiterleitung noch ohne Mux anfragt. Der
+/// deutsche Satz ist zugleich der Schlüssel in src/lang, siehe `SCREENSHOTS_DISABLED`.
+pub const PORT_FORWARD_UPDATE: &str = "Diese Portweiterleitung wird nicht mehr unterstützt. Bitte NetFusion Remote auf diesem PC aktualisieren.";
+
+/// Portweiterleitung gibt es nur mit Mux (src/port_forward.rs). Die feste Vorgabe nimmt den
+/// Schalter aus den Einstellungen.
+pub(crate) fn require_port_forward_mux() {
+    config::OVERWRITE_LOCAL_SETTINGS
+        .write()
+        .unwrap()
+        .insert(keys::OPTION_ENABLE_PORT_FORWARD_MUX.to_owned(), "Y".to_owned());
 }
 
 /// Datenschutz: RustDesk fragt für IPv6 und WebRTC öffentliche STUN-Server (u. a. Google und
@@ -2677,7 +2717,8 @@ pub(crate) fn apply_netfusion_android_role(technician: bool) {
         return;
     }
     // Kunden nehmen jede Verbindung selbst an, es gibt kein Kennwort. Der Zustimmungstext nennt
-    // keine Portweiterleitung, `permission` in src/server/connection.rs lehnt sie zusätzlich ab.
+    // weder Portweiterleitung noch Ton, `permission` in src/server/connection.rs lehnt beides
+    // zusätzlich ab.
     let mut overwrite = config::OVERWRITE_SETTINGS.write().unwrap();
     overwrite.insert("approve-mode".to_owned(), "click".to_owned());
     overwrite.insert(keys::OPTION_ENABLE_TUNNEL.to_owned(), "N".to_owned());
@@ -3778,6 +3819,11 @@ pub(crate) mod netfusion_tests {
             get(&config::HARD_SETTINGS, "password") == "von-aussen",
         ];
         assert_eq!(get(&config::BUILTIN_SETTINGS, "hide-toolbar-switch-sides"), "Y");
+        assert!(screenshots_disabled());
+        // Der Schalter für Mux ist fest und deshalb in den Einstellungen ausgeblendet
+        LocalConfig::set_option(keys::OPTION_ENABLE_PORT_FORWARD_MUX.to_owned(), "N".to_owned());
+        assert_eq!(LocalConfig::get_option(keys::OPTION_ENABLE_PORT_FORWARD_MUX), "Y");
+        assert!(crate::ui_interface::is_option_fixed(keys::OPTION_ENABLE_PORT_FORWARD_MUX));
 
         // Als installiert gilt nur der Ordner aus der Registry, nicht einer aus der Umgebung
         let dir = std::env::temp_dir().join(format!("nf-installiert-{}", std::process::id()));

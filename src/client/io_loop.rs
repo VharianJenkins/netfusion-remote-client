@@ -162,6 +162,14 @@ impl<T: InvokeUiSession> Remote<T> {
     }
 
     pub async fn io_loop(&mut self, key: &str, token: &str, round: u32) {
+        if client::refuse_direct_address(&self.handler) {
+            self.handle_disconnected(round);
+            return;
+        }
+        self.connect_and_run(key, token, round).await
+    }
+
+    async fn connect_and_run(&mut self, key: &str, token: &str, round: u32) {
         // A reconnect reuses the session, and desktop hosts announce keyboard permission only
         // when it is off: a revoke from the previous connection must not outlive it.
         *self.handler.server_keyboard_enabled.write().unwrap() = true;
@@ -240,10 +248,7 @@ impl<T: InvokeUiSession> Remote<T> {
                 };
                 self.handler
                     .set_connection_type(is_secured, direct, stream_type); // flutter -> connection_ready
-                if !is_secured
-                    && !crate::common::is_direct_ip_access(&self.handler.get_id())
-                    && !client::confirm_insecure_connection(&self.handler, &mut self.receiver).await
-                {
+                if client::refuse_unencrypted(&self.handler, is_secured) {
                     self.send_close_reason(&mut peer, "").await;
                     if kcp.is_some() {
                         tokio::time::sleep(KCP_CLOSE_REASON_FLUSH_DELAY).await;
@@ -1394,6 +1399,10 @@ impl<T: InvokeUiSession> Remote<T> {
                     }
                 }
             },
+            Data::TakeScreenshot((_, sid)) if crate::common::screenshots_disabled() => {
+                let msg = crate::common::SCREENSHOTS_DISABLED.to_owned();
+                self.handler.handle_screenshot_resp(sid, msg);
+            }
             Data::TakeScreenshot((display, sid)) => {
                 let mut msg = Message::new();
                 msg.set_screenshot_request(ScreenshotRequest {
@@ -2352,9 +2361,10 @@ impl<T: InvokeUiSession> Remote<T> {
                                 self.handler.set_permission("restart", p.enabled);
                             }
                             Ok(Permission::Recording) => {
-                                self.handler.lc.write().unwrap().record_permission = p.enabled;
+                                let enabled = p.enabled && !crate::common::recording_disabled();
+                                self.handler.lc.write().unwrap().record_permission = enabled;
                                 self.update_record_state();
-                                self.handler.set_permission("recording", p.enabled);
+                                self.handler.set_permission("recording", enabled);
                             }
                             Ok(Permission::BlockInput) => {
                                 self.handler.set_permission("block_input", p.enabled);
@@ -2985,7 +2995,8 @@ impl<T: InvokeUiSession> Remote<T> {
 
     fn update_record_state(&mut self) {
         // state
-        let permission = self.handler.lc.read().unwrap().record_permission;
+        let permission = self.handler.lc.read().unwrap().record_permission
+            && !crate::common::recording_disabled();
         if !permission {
             self.handler.lc.write().unwrap().record_state = false;
         }
@@ -3277,6 +3288,119 @@ mod tests {
             arrives(&mut far).await,
             "a clipboard after the login was held back"
         );
+    }
+
+    // NetFusion Remote: Ohne ausgehandelten Schlüssel endet der Aufbau vor der Anmeldung.
+    #[tokio::test]
+    async fn techniker_beginnt_keine_sitzung_ohne_schluessel() {
+        let listener = hbb_common::tcp::new_listener("127.0.0.1:0", false)
+            .await
+            .unwrap();
+        let id = listener.local_addr().unwrap().to_string();
+        let (sender, receiver) = mpsc::unbounded_channel::<Data>();
+        let mut remote = Remote::new(Session::<FlutterHandler>::default(), receiver, sender);
+        remote.handler.lc.write().unwrap().id = id;
+        let device = async {
+            let (accepted, addr) = listener.accept().await.unwrap();
+            let mut far = Stream::Tcp(hbb_common::tcp::FramedStream::from(accepted, addr));
+            let mut hash = Message::new();
+            hash.set_hash(Hash::default());
+            far.send(&hash).await.unwrap();
+            let mut logins = 0;
+            while let Some(Ok(bytes)) = far.next().await {
+                let message = Message::parse_from_bytes(&bytes).unwrap();
+                logins += matches!(message.union, Some(message::Union::LoginRequest(_))) as i32;
+            }
+            logins
+        };
+        let round = async {
+            // io_loop lehnt Adressen vorher ab, hier geht es um die Prüfung danach
+            remote.connect_and_run("", "", 0).await;
+            drop(remote);
+        };
+        let done = hbb_common::timeout(5000, async { tokio::join!(device, round).0 }).await;
+        assert_eq!(done.ok(), Some(0));
+    }
+
+    // NetFusion Remote: Zu einer IP-Adresse wird gar nicht erst verbunden.
+    #[tokio::test]
+    async fn techniker_verbindet_sich_nicht_mit_ip_adresse() {
+        let listener = hbb_common::tcp::new_listener("127.0.0.1:0", false)
+            .await
+            .unwrap();
+        let id = listener.local_addr().unwrap().to_string();
+        let (sender, receiver) = mpsc::unbounded_channel::<Data>();
+        let mut remote = Remote::new(Session::<FlutterHandler>::default(), receiver, sender);
+        remote.handler.lc.write().unwrap().id = id;
+        let round = hbb_common::timeout(5000, remote.io_loop("", "", 0));
+        let (round, accepted) =
+            tokio::join!(round, hbb_common::timeout(1000, listener.accept()));
+        assert!(round.is_ok());
+        assert!(accepted.is_err(), "es gab einen Verbindungsversuch");
+    }
+
+    // NetFusion Remote: Der Techniker nimmt nicht auf, auch wenn ein älteres Gerät es erlaubt.
+    #[test]
+    fn techniker_nimmt_nicht_auf() {
+        const CHILD: &str = "NF_TEST_TECHNIKER_AUFNAHME";
+        if std::env::var_os(CHILD).is_none() {
+            let name = "client::io_loop::tests::techniker_nimmt_nicht_auf";
+            return crate::common::netfusion_tests::run_as_child(CHILD, name);
+        }
+        use crate::common::{apply_netfusion_android_role, apply_netfusion_windows_role};
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        // Ob die Aufnahme läuft und ob das Gerät davon erfährt
+        let record = || {
+            rt.block_on(async {
+                let (mut remote, mut peer, mut far) = remote_and_peer().await;
+                let mut misc = Misc::new();
+                misc.set_permission_info(PermissionInfo {
+                    permission: Permission::Recording.into(),
+                    enabled: true,
+                    ..Default::default()
+                });
+                let mut allowed = Message::new();
+                allowed.set_misc(misc);
+                let allowed = allowed.write_to_bytes().unwrap();
+                assert!(remote.handle_msg_from_peer(&allowed, &mut peer).await);
+                assert!(remote.handle_msg_from_ui(Data::RecordScreen(true), &mut peer).await);
+                while let Ok(data) = remote.receiver.try_recv() {
+                    assert!(remote.handle_msg_from_ui(data, &mut peer).await);
+                }
+                let state = remote.handler.lc.read().unwrap().record_state;
+                (state, remote.last_record_state, arrives(&mut far).await)
+            })
+        };
+        assert_eq!(record(), (true, true, true), "ohne die Sperre");
+        for role in [
+            (|| apply_netfusion_windows_role(false)) as fn(),
+            || apply_netfusion_windows_role(true),
+            || apply_netfusion_android_role(true),
+        ] {
+            config::OVERWRITE_SETTINGS.write().unwrap().clear();
+            role();
+            assert_eq!(record(), (false, false, false));
+        }
+    }
+
+    // NetFusion Remote: Auch ein älteres Gerät wird nicht um ein Bildschirmfoto gebeten.
+    #[test]
+    fn techniker_bittet_nicht_um_bildschirmfotos() {
+        const CHILD: &str = "NF_TEST_TECHNIKER_BILDSCHIRMFOTOS";
+        if std::env::var_os(CHILD).is_none() {
+            let name = "client::io_loop::tests::techniker_bittet_nicht_um_bildschirmfotos";
+            return crate::common::netfusion_tests::run_as_child(CHILD, name);
+        }
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        rt.block_on(async {
+            let (mut remote, mut peer, mut far) = remote_and_peer().await;
+            let ask = || Data::TakeScreenshot((0, "nf-sid".to_owned()));
+            assert!(remote.handle_msg_from_ui(ask(), &mut peer).await);
+            assert!(arrives(&mut far).await, "ohne die Sperre kommt die Bitte an");
+            crate::common::disable_screenshots();
+            assert!(remote.handle_msg_from_ui(ask(), &mut peer).await);
+            assert!(!arrives(&mut far).await);
+        });
     }
 
     #[tokio::test]

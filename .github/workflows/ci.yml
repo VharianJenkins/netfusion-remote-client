@@ -186,8 +186,23 @@ jobs:
         save-if: ${{ github.ref == 'refs/heads/master' }}
 
     - name: Tests zu NetFusion
-      run: cargo test --locked --target=${{ matrix.job.target }} --lib --features flutter --no-fail-fast -- keyboard::shortcuts
+      run: cargo test --locked --target=${{ matrix.job.target }} --lib --features flutter --no-fail-fast -- netfusion_tests clipboard server::connection::test rendezvous_mediator::tests client::io_loop client::retry port_forward::login_tests keyboard::shortcuts port_forward_mux
 
   bridge:
     uses: ./.github/workflows/bridge.yml
 
+  oberflaeche:
+    needs: bridge
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { persist-credentials: false }
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with: { channel: stable, flutter-version: "3.24.5" }
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with: { name: bridge-artifact, path: ./ }
+      - working-directory: flutter
+        run: |
+          flutter pub get --enforce-lockfile
+          git -C "$FLUTTER_ROOT" apply "$GITHUB_WORKSPACE/.github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff"
+          flutter test --reporter expanded --timeout 60s

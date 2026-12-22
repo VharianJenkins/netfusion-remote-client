@@ -208,6 +208,9 @@ class _NfKundePageState extends State<NfKundePage> {
                 'Nur wenn Sie die Fernsteuerung danach zusätzlich einschalten.',
             'Dateien übertragen':
                 'Nur im Ordner dieser App, zum Beispiel für Anleitungen.',
+            'Text in die Zwischenablage legen':
+                'Er steht dann auf diesem Gerät zum Einfügen bereit. Was Sie '
+                    'selbst kopieren, sendet die App ihm nicht.',
           }),
           const SizedBox(height: 12),
           const Text(

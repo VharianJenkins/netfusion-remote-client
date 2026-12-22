@@ -364,7 +364,7 @@ jobs:
 
       - name: Hinweise zum Zugang testen
         working-directory: flutter
-        run: flutter test --no-pub --reporter expanded --timeout 60s test/netfusion_zugang_test.dart test/netfusion_installation_test.dart test/netfusion_kennwort_test.dart
+        run: flutter test --no-pub --reporter expanded --timeout 60s test/netfusion_zugang_test.dart test/netfusion_installation_test.dart test/netfusion_kennwort_test.dart test/netfusion_startseite_test.dart
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9 # v1
@@ -595,6 +595,8 @@ jobs:
           pushd ./res/msi
           python preprocess.py --arp -d ../../rustdesk --app-name "NetFusion-Remote" -m "NetFusion Systems"
           if ($LASTEXITCODE -ne 0) { throw "preprocess.py fehlgeschlagen" }
+          python test_license.py
+          if ($LASTEXITCODE -ne 0) { throw "Lizenzfenster pruefen" }
           nuget restore msi.sln
           $msiPlatform = if ('${{ matrix.job.arch }}' -eq 'aarch64') { 'ARM64' } else { 'x64' }
           msbuild msi.sln -p:Configuration=Release -p:Platform=$msiPlatform /p:TargetVersion=Windows10
