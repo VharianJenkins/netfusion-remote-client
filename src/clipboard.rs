@@ -634,7 +634,7 @@ impl std::fmt::Display for ClipboardSide {
     }
 }
 
-pub use proto::get_msg_if_not_support_multi_clip;
+pub use proto::{accepts, get_msg_if_not_support_multi_clip};
 mod proto {
     #[cfg(not(target_os = "android"))]
     use arboard::ClipboardData;
@@ -642,6 +642,12 @@ mod proto {
         compress::{compress as compress_func, decompress},
     };
     use base::message_proto::{Clipboard, ClipboardFormat, Message, MultiClipboards};
+
+    /// NetFusion Remote: Von der Gegenseite nur Sonderformate annehmen, die wir selbst senden.
+    pub fn accepts(clipboard: &Clipboard) -> bool {
+        clipboard.format.enum_value() != Ok(ClipboardFormat::Special)
+            || clipboard.special_name == super::CLIPBOARD_FORMAT_EXCEL_XML_SPREADSHEET
+    }
 
     fn plain_to_proto(s: String, format: ClipboardFormat) -> Clipboard {
         let compressed = compress_func(s.as_bytes());
@@ -746,6 +752,9 @@ mod proto {
 
     #[cfg(not(target_os = "android"))]
     fn from_clipboard(clipboard: Clipboard) -> Option<ClipboardData> {
+        if !accepts(&clipboard) {
+            return None;
+        }
         let data = if clipboard.compress {
             decompress(&clipboard.content)
         } else {
@@ -808,13 +817,16 @@ mod proto {
 
     #[cfg(all(test, not(target_os = "android")))]
     mod tests {
-        use super::{from_clipboard, special_to_proto};
+        use super::super::{
+            CLIPBOARD_FORMAT_EXCEL_XML_SPREADSHEET as SPREADSHEET, RUSTDESK_CLIPBOARD_OWNER_FORMAT,
+        };
+        use super::{from_clipboard, from_multi_clipboards, special_to_proto};
         use arboard::ClipboardData;
 
         #[test]
         fn preserves_uncompressed_special_clipboard_data() {
             let data = vec![0x01, 0x02, 0x03];
-            let name = "custom-format".to_owned();
+            let name = SPREADSHEET.to_owned();
 
             let clipboard = special_to_proto(data.clone(), name.clone());
 
@@ -825,6 +837,28 @@ mod proto {
                 from_clipboard(clipboard),
                 Some(ClipboardData::Special((restored_name, restored_data)))
                     if restored_name == name && restored_data == data
+            ));
+        }
+
+        #[test]
+        fn nur_bekannte_sonderformate_werden_angenommen() {
+            let names = [
+                "custom-format",
+                "",
+                "xml spreadsheet",
+                "XML Spreadsheet ",
+                RUSTDESK_CLIPBOARD_OWNER_FORMAT,
+                SPREADSHEET,
+            ];
+            let clipboards = names.map(|name| special_to_proto(vec![1, 2, 3], name.to_owned()));
+            for (clipboard, name) in clipboards.iter().zip(names) {
+                let accepted = from_clipboard(clipboard.clone()).is_some();
+                assert_eq!(accepted, name == SPREADSHEET, "{name:?}");
+            }
+            let accepted = from_multi_clipboards(clipboards.to_vec());
+            assert!(matches!(
+                accepted.as_slice(),
+                [ClipboardData::Special((name, _))] if name == SPREADSHEET
             ));
         }
     }
@@ -850,6 +884,10 @@ mod rgba_tests {
 pub fn handle_msg_clipboard(mut cb: Clipboard) {
     use hbb_common::protobuf::Message;
 
+    if !accepts(&cb) {
+        return;
+    }
+
     if cb.compress {
         cb.content = bytes::Bytes::from(hbb_common::compress::decompress(&cb.content));
     }
@@ -866,6 +904,7 @@ pub fn handle_msg_clipboard(mut cb: Clipboard) {
 pub fn handle_msg_multi_clipboards(mut mcb: MultiClipboards) {
     use hbb_common::protobuf::Message;
 
+    mcb.clipboards.retain(accepts);
     for cb in mcb.clipboards.iter_mut() {
         if cb.compress {
             cb.content = bytes::Bytes::from(hbb_common::compress::decompress(&cb.content));
