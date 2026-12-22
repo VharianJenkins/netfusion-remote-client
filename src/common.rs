@@ -2598,7 +2598,7 @@ fn is_same_file(a: &std::path::Path, b: &std::path::Path) -> bool {
 /// Dauerhafter Zugriff (installierte Version): Ohne Klick gilt nur das feste Kennwort.
 /// Fest vorgegeben, damit gespeicherte Einstellungen nichts anderes erlauben.
 #[cfg(any(windows, test))]
-fn apply_netfusion_windows_role(installed: bool) {
+pub(crate) fn apply_netfusion_windows_role(installed: bool) {
     let (key, value) = if installed {
         (keys::OPTION_VERIFICATION_METHOD, "use-permanent-password")
     } else {
@@ -3883,10 +3883,10 @@ mod netfusion_tests {
 
     // Der Dienst läuft hier wirklich, unter eigenem Namen und mit eigenen Dateien.
     #[test]
-    fn festes_kennwort_setzt_nur_der_assistent() {
+    fn oberflaeche_kann_festes_kennwort_nur_entfernen() {
         const CHILD: &str = "NF_TEST_KENNWORT";
         if std::env::var_os(CHILD).is_none() {
-            let name = "common::netfusion_tests::festes_kennwort_setzt_nur_der_assistent";
+            let name = "common::netfusion_tests::oberflaeche_kann_festes_kennwort_nur_entfernen";
             return run_as_child(CHILD, name);
         }
         use crate::ui_interface::set_permanent_password_with_result as in_der_oberflaeche;
@@ -3923,6 +3923,44 @@ mod netfusion_tests {
         assert!(!ueberschrieben);
         assert!(schluessel == danach, "Der Schlüssel des Geräts wurde überschrieben");
         assert_eq!((entfernt, am_ende.as_deref()), (true, Some("N")));
+    }
+
+    #[test]
+    fn direkter_ip_zugriff_bleibt_aus() {
+        const CHILD: &str = "NF_TEST_DIREKTZUGRIFF";
+        const KEY: &str = keys::OPTION_DIRECT_SERVER;
+        if std::env::var_os(CHILD).is_none() {
+            let name = "common::netfusion_tests::direkter_ip_zugriff_bleibt_aus";
+            return run_as_child(CHILD, name);
+        }
+        *config::APP_NAME.write().unwrap() = format!("NetFusion-Test-{}", std::process::id());
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let store = || Config::set_option(KEY.to_owned(), "Y".to_owned());
+        // So entscheidet direct_server in src/rendezvous_mediator.rs
+        let active = || config::option2bool(KEY, &Config::get_option(KEY));
+        let mut results = Vec::new();
+        for role in [
+            (|| apply_netfusion_windows_role(false)) as fn(),
+            || apply_netfusion_windows_role(true),
+            || apply_netfusion_android_role(false),
+            || apply_netfusion_android_role(true),
+        ] {
+            config::OVERWRITE_SETTINGS.write().unwrap().clear();
+            store();
+            let without_role = active();
+            role();
+            let stored = active();
+            store();
+            let set_again = active();
+            let options = HashMap::from([(KEY.to_owned(), "Y".to_owned())]);
+            rt.block_on(crate::hbbs_http::sync::handle_config_options(options))
+                .unwrap();
+            results.push((without_role, stored, set_again, active()));
+        }
+        if let Some(dir) = Config::file().parent() {
+            std::fs::remove_dir_all(dir).ok();
+        }
+        assert_eq!(results, [(true, false, false, false); 4]);
     }
 
     #[test]
