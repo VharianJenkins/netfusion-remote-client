@@ -43,14 +43,23 @@ der **AGPL-3.0**; der vollständige Quellcode aller Änderungen liegt in diesem 
 
 ## Android-Build
 
-*Actions → NetFusion Remote – Android → Run workflow*. Nötig sind die beiden Variablen unten und die
-Secrets `ANDROID_SIGNING_KEY` (PKCS12, Base64, Alias `netfusion`) und `ANDROID_KEY_STORE_PASSWORD`.
-Updates müssen immer mit demselben Schlüssel signiert werden. Der Workflow veröffentlicht nichts, die APKs
-liegen einen Tag als Artefakte am Lauf. Fehlt eine der beiden Variablen, bricht er sofort ab.
+*Actions → NetFusion Remote – Android → Run workflow*. Der Workflow startet auch bei jedem Push auf den Branch
+`android`, der `flutter/`, `src/` oder den Workflow selbst ändert. Den Branch nach dem Merge auf den Stand von
+`master` bringen; bis dahin nicht von dort bauen, er enthält den alten Code.
+
+Nötig sind die beiden Variablen unten und die Secrets `ANDROID_SIGNING_KEY` (PKCS12, Base64, Alias `netfusion`)
+und `ANDROID_KEY_STORE_PASSWORD`. Updates müssen immer mit demselben Schlüssel signiert werden.
+Fehlt eine der beiden Variablen, bricht der Workflow ab. Nur der Job `signieren` bekommt die Secrets. Er
+vergleicht das Zertifikat mit dem der veröffentlichten Kunden-App 0.2.0 und bricht bei einer Abweichung ab.
+
+Der Workflow veröffentlicht nichts, die APKs liegen einen Tag als Artefakte am Lauf. Nach der Freigabe wird die
+geprüfte APK gesondert von Hand veröffentlicht. Ins öffentliche Release `netfusion-latest` gehört nur die
+Kunden-App.
 
 Windows und Android zählen getrennt: Die Windows-Version folgt `Cargo.toml` (1.5.x), die der Apps steht als
 `APP_VERSION` in `netfusion-android.yml` (0.x) und gilt für beide Apps. Die 0.2.0 ist schon veröffentlicht,
-deshalb geht es mit 0.3.0 weiter. Den `versionCode` liefert die Laufnummer des Workflows, er steigt von selbst.
+deshalb geht es mit 0.3.0 weiter. Den `versionCode` liefert die Laufnummer des Workflows, er steigt mit jedem
+neuen Lauf. Bei „Re-run“ bleibt er gleich, für eine neue Fassung also einen neuen Lauf starten.
 
 ## Build
 
@@ -64,8 +73,9 @@ Der Workflow läuft nur auf `master` und bekommt keine Secrets. Vor dem Veröffe
 Rust-Tests. Kommt eine Signatur dazu, nur die dafür nötigen Secrets einzeln übergeben.
 
 Testbau ohne Veröffentlichung: *Actions → NetFusion Remote – Windows-Testbau* (`netfusion-testbau.yml`).
-Er startet auch bei jedem Push auf `pflege/**`, führt die Rust-Tests unter Windows aus und legt EXE und
-MSI für einen Tag als Artefakt ab. Sein Token darf nur lesen, ein Release kann er nicht anlegen.
+Er startet auch bei jedem Push auf `pflege/**`, außer wenn sich nur `docs/` oder `*.md` im Hauptordner geändert
+haben, führt die Rust-Tests unter Windows aus und legt EXE und MSI für einen Tag als Artefakt ab. Sein Token
+darf nur lesen, ein Release kann er nicht anlegen.
 
 ## Workflows
 
@@ -89,8 +99,9 @@ Einmal im Monat und nach jeder Version von RustDesk. Zuletzt geprüft am 21.12.2
    `Cargo.lock`, `flutter/pubspec.lock`, den Stand von `libs/hbb_common` und die
    [Sicherheitsmeldungen](https://github.com/rustdesk/rustdesk/security/advisories). Viele Korrekturen
    sind im Titel nicht als Sicherheitskorrektur erkennbar, deshalb die Beschreibung lesen.
-3. Je Korrektur festhalten, ob sie Windows oder die Android-Apps betrifft. Nur diese übernehmen, eine
-   je Commit, mit `git cherry-pick -n <commit>` und dem Original-Commit in der Nachricht.
+3. Je Korrektur festhalten, ob sie Windows oder die Android-Apps betrifft. Übernommen wird nach der Regel
+   unter „Bewusst nicht übernommen“, eine je Commit, mit `git cherry-pick -n <commit>` und dem
+   Original-Commit in der Nachricht.
 4. Nach dem Zusammenführen prüfen, dass diese Punkte erhalten sind:
    - eigener Server und Schlüssel (`apply_netfusion_branding` in `src/common.rs`)
    - keine fremden STUN-Server (`disable_foreign_stun_servers`, die Abfragen in `test_ipv6` und in

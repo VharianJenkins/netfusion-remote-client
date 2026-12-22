@@ -85,6 +85,18 @@ jobs:
           - { abi: armeabi-v7a, target: armv7-linux-androideabi, skript: ndk_arm.sh, sysroot: arm-linux-androideabi }
           - { abi: x86_64, target: x86_64-linux-android, skript: ndk_x64.sh, sysroot: x86_64-linux-android }
     steps:
+      # Noch einmal: Eine Wiederholung nur dieses Jobs überspringt "angaben"
+      - name: Server-Angaben prüfen
+        # Ohne die beiden Variablen entstünden Apps ohne eigenen Server. Nie die Werte ausgeben.
+        shell: bash
+        run: |
+          for name in NF_RENDEZVOUS_SERVER NF_RS_PUB_KEY; do
+            if [ -z "${!name//[[:space:]]/}" ]; then
+              echo "::error::$name ist leer"
+              exit 1
+            fi
+            echo "$name: gesetzt"
+          done
       - name: Free Disk Space (Ubuntu)
         uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be # v1.3.1
         with:
@@ -192,14 +204,39 @@ jobs:
           bauen --release --target-platform android-x64 \
             --build-name "$APP_VERSION" --build-number "$nummer" --dart-define=NF_API_URL=http://10.0.2.2:8000
           cp build/app/outputs/flutter-apk/app-release*.apk ../roh/emulator.apk 2>/dev/null || cp build/app/outputs/apk/release/*.apk ../roh/emulator.apk
+      - name: Unsignierte APKs weitergeben
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with: { name: "roh-${{ matrix.rolle }}", path: roh, if-no-files-found: error, retention-days: 1 }
+
+  # Sieht als einziger Job den Signaturschlüssel. Deshalb hier kein Checkout, keine Pakete, keine fremden Aktionen.
+  signieren:
+    name: Signieren ${{ matrix.rolle }}
+    needs: app
+    runs-on: ubuntu-24.04
+    permissions: {}
+    strategy:
+      fail-fast: false
+      matrix:
+        rolle: [kunde, techniker]
+    env:
+      NF_ROLLE: ${{ matrix.rolle }}
+      JAVA_HOME: /usr/lib/jvm/temurin-17-jdk-amd64
+      # SHA-256 des Zertifikats aus der veröffentlichten Kunden-App 0.2.0 (öffentlicher Wert)
+      ZERTIFIKAT: 7a106ac6381d43940917607efe226d3cb6af9c9b01cc67bbcf54602746aab7e7
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with: { name: "roh-${{ matrix.rolle }}", path: roh }
       - name: Signieren
+        shell: bash
         env:
           SCHLUESSEL: ${{ secrets.ANDROID_SIGNING_KEY }}
           KENNWORT: ${{ secrets.ANDROID_KEY_STORE_PASSWORD }}
         run: |
           [ -n "$SCHLUESSEL" ] || { echo "::error::Secret ANDROID_SIGNING_KEY fehlt"; exit 1; }
+          [ -n "$KENNWORT" ] || { echo "::error::Secret ANDROID_KEY_STORE_PASSWORD fehlt"; exit 1; }
           BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
-          umask 077; echo "$SCHLUESSEL" | base64 -d > "$RUNNER_TEMP/s.p12"
+          trap 'rm -f "$RUNNER_TEMP/s.p12"' EXIT
+          (umask 077; echo "$SCHLUESSEL" | base64 -d > "$RUNNER_TEMP/s.p12")
           case "$NF_ROLLE" in kunde) name=NetFusion-Remote-Kunde;; *) name=NetFusion-Remote-Techniker;; esac
           mkdir -p handy emulator
           for art in handy emulator; do
@@ -207,11 +244,17 @@ jobs:
             "$BT/zipalign" -f -P 16 4 "roh/$art.apk" "$art.tmp"
             "$BT/apksigner" sign --ks "$RUNNER_TEMP/s.p12" --ks-type PKCS12 --ks-key-alias netfusion \
               --ks-pass env:KENNWORT --key-pass env:KENNWORT --out "$ziel" "$art.tmp"
-            "$BT/apksigner" verify --print-certs "$ziel" | grep SHA-256
+            # Mit einem anderen Schlüssel ließe sich die App auf den Geräten nicht mehr aktualisieren
+            ist=$("$BT/apksigner" verify --print-certs "$ziel" | tr -d '\r' \
+              | sed -n 's/.*certificate SHA-256 digest: *//p' | sort -u)
+            if [ "$ist" != "$ZERTIFIKAT" ]; then
+              echo "::error::$ziel: unerwartetes Signaturzertifikat ${ist:-(keins gefunden)}"
+              exit 1
+            fi
+            echo "Zertifikat wie erwartet: $ist"
             "$BT/aapt2" dump badging "$ziel" | grep -E "^package|^application-label:|^native-code|minSdk|sdkVersion"
             ls -l "$ziel"
           done
-          rm -f "$RUNNER_TEMP/s.p12"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with: { name: "apk-${{ matrix.rolle }}", path: handy, retention-days: 1 }
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
