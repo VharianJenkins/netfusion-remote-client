@@ -2562,6 +2562,7 @@ fn apply_netfusion_branding() {
         .write()
         .unwrap()
         .insert("hide-toolbar-switch-sides".to_owned(), "Y".to_owned());
+    disable_screenshots();
     disable_foreign_stun_servers();
     #[cfg(target_os = "android")]
     {
@@ -2627,14 +2628,39 @@ fn disable_recording() {
         overwrite.insert(key.to_owned(), "N".to_owned());
     }
     drop(overwrite);
-    config::OVERWRITE_LOCAL_SETTINGS
-        .write()
-        .unwrap()
-        .insert(keys::OPTION_ALLOW_AUTO_RECORD_OUTGOING.to_owned(), "N".to_owned());
+    let mut overwrite = config::OVERWRITE_LOCAL_SETTINGS.write().unwrap();
+    overwrite.insert(keys::OPTION_ALLOW_AUTO_RECORD_OUTGOING.to_owned(), "N".to_owned());
 }
 
-/// Eingehende Verbindungen kommen nur über den eigenen Server. Ausgehende
-/// Verbindungen des Technikers sind davon nicht betroffen.
+/// Gilt auch für den Techniker, wenn ein älteres Gerät die Aufnahme noch erlaubt.
+pub fn recording_disabled() -> bool {
+    config::OVERWRITE_SETTINGS
+        .read()
+        .unwrap()
+        .get(keys::OPTION_ENABLE_RECORD_SESSION)
+        .map_or(false, |_| false)
+}
+
+/// Antwort auf eine Bitte um ein Bildschirmfoto. Der deutsche Satz ist zugleich der Schlüssel in
+/// src/lang, damit auch ältere Versionen ihn verständlich anzeigen.
+pub const SCREENSHOTS_DISABLED: &str = "Bildschirmfotos sind in NetFusion Remote abgeschaltet.";
+
+/// Datenschutz: Das Gerät lehnt Bildschirmfotos immer ab (`ScreenshotRequest` in
+/// src/server/connection.rs). Beim Techniker entfallen Menüpunkt und Tastenkürzel, und er bittet
+/// auch ältere Geräte nicht darum.
+pub(crate) fn disable_screenshots() {
+    config::BUILTIN_SETTINGS
+        .write()
+        .unwrap()
+        .insert(keys::OPTION_HIDE_TOOLBAR_SCREENSHOT.to_owned(), "Y".to_owned());
+}
+
+pub fn screenshots_disabled() -> bool {
+    false
+}
+
+/// Eingehende Verbindungen kommen nur über den eigenen Server. Direkte Verbindungen des Technikers
+/// zu einer IP-Adresse beendet `refuse_unencrypted` in src/client.rs.
 #[cfg(any(windows, target_os = "android", test))]
 fn disable_direct_access() {
     config::OVERWRITE_SETTINGS
@@ -3778,6 +3804,7 @@ pub(crate) mod netfusion_tests {
             get(&config::HARD_SETTINGS, "password") == "von-aussen",
         ];
         assert_eq!(get(&config::BUILTIN_SETTINGS, "hide-toolbar-switch-sides"), "Y");
+        assert!(screenshots_disabled());
 
         // Als installiert gilt nur der Ordner aus der Registry, nicht einer aus der Umgebung
         let dir = std::env::temp_dir().join(format!("nf-installiert-{}", std::process::id()));

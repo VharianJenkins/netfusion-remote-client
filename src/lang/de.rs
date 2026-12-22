@@ -840,9 +840,12 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("nf_installed_beside_tip", "Auf diesem PC ist NetFusion Remote installiert. Ist der dauerhafte Zugriff eingerichtet, kann sich NetFusion Systems ohne Ihre Bestätigung verbinden."),
         ("nf_install_tip", "Die Installation bereitet diesen PC für den dauerhaften Zugriff vor. Ist er eingerichtet, kann sich NetFusion Systems ohne Ihre Bestätigung verbinden. Für eine einmalige Sitzung ist die Installation nicht nötig."),
         ("nf_remove_access", "Dauerhaften Zugriff beenden"),
-        ("nf_remove_access_tip", "Danach kann sich niemand mehr ohne Ihre Zustimmung verbinden. Eine laufende Verbindung bleibt bestehen, bis Sie sie trennen. Danach muss NetFusion Systems den dauerhaften Zugriff neu einrichten."),
+        ("nf_remove_access_tip", "Danach kann sich niemand mehr ohne Ihre Zustimmung verbinden. Eine laufende Verbindung bleibt bestehen, bis Sie sie trennen. Möchten Sie den dauerhaften Zugriff später wieder nutzen, muss NetFusion Systems ihn neu einrichten."),
         ("nf_access", "Zugang"),
         ("nf_access_click", "Nur mit Zustimmung"),
         ("nf_access_both", "Mit Zustimmung oder über den dauerhaften Zugriff"),
+        ("Bildschirmfotos sind in NetFusion Remote abgeschaltet.", "Bildschirmfotos sind in NetFusion Remote abgeschaltet."),
+        ("nf_key_renewal_tip", "Der Schlüssel des Geräts wird gerade erneuert. Bitte in etwa 15 Sekunden erneut verbinden.\nBleibt der Fehler, bitte NetFusion Remote auf beiden Seiten aktualisieren."),
+        ("nf_direct_access_tip", "Direkte Verbindungen über eine IP-Adresse sind nicht verschlüsselt und deshalb gesperrt. Bitte die Nummer des Geräts verwenden."),
     ].iter().cloned().collect();
 }

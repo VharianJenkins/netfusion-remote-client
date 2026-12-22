@@ -1503,6 +1503,8 @@ fn check_qos(
     Ok(())
 }
 
+// NetFusion Remote: Niemand ruft das auf, Bildschirmfotos sind abgeschaltet.
+#[allow(dead_code)]
 pub fn set_take_screenshot(source: VideoSource, display_idx: usize, sid: String, tx: Sender) {
     SCREENSHOTS.lock().unwrap().insert(
         (source, display_idx),

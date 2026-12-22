@@ -180,11 +180,9 @@ async fn connect_and_login(
     let mut trust = crate::trusted_devices::client::Session::new(
         &interface.get_lch().read().unwrap(), stream.is_secured(), pk.as_deref())?;
     interface.update_direct(Some(direct));
-    if !stream.is_secured() && !crate::common::is_direct_ip_access(id) {
-        if !confirm_insecure_connection(&interface, ui_receiver).await {
-            *close_port_forward = true;
-            return Ok(None);
-        }
+    // Die Weiterleitung bleibt offen, der nächste Zugriff versucht es neu.
+    if refuse_unencrypted(&interface, stream.is_secured()) {
+        return Ok(None);
     }
     let mut buffer = Vec::new();
     let mut received = false;
@@ -433,11 +431,9 @@ async fn connect_and_login_mux(
     let mut trust = crate::trusted_devices::client::Session::new(
         &interface.get_lch().read().unwrap(), stream.is_secured(), pk.as_deref())?;
     interface.update_direct(Some(direct));
-    if !stream.is_secured() && !crate::common::is_direct_ip_access(id) {
-        if !confirm_insecure_connection(&interface, ui_receiver).await {
-            *close_port_forward = true;
-            return Ok(None);
-        }
+    // Die Weiterleitung bleibt offen, der nächste Zugriff versucht es neu.
+    if refuse_unencrypted(&interface, stream.is_secured()) {
+        return Ok(None);
     }
     let mut buffer = Vec::new();
     let mut local_eof = false;
@@ -646,12 +642,16 @@ mod login_tests {
     struct Ui {
         lc: Arc<RwLock<LoginConfigHandler>>,
         pause: Duration,
+        shown: Arc<RwLock<Vec<[String; 3]>>>,
     }
 
     #[async_trait]
     impl Interface for Ui {
         fn send(&self, _data: Data) {}
-        fn msgbox(&self, _msgtype: &str, _title: &str, _text: &str, _link: &str) {}
+        fn msgbox(&self, msgtype: &str, title: &str, text: &str, _link: &str) {
+            let shown = [msgtype, title, text].map(str::to_owned);
+            self.shown.write().unwrap().push(shown);
+        }
         fn handle_login_error(&self, _err: &str) -> bool {
             false
         }
@@ -693,6 +693,7 @@ mod login_tests {
         Ui {
             lc: Arc::new(RwLock::new(lc)),
             pause: Duration::ZERO,
+            shown: Default::default(),
         }
     }
 
@@ -738,6 +739,62 @@ mod login_tests {
         h2.update(&salted[..]);
         h2.update(challenge);
         h2.finalize()[..].to_vec()
+    }
+
+    // NetFusion Remote: Ohne ausgehandelten Schlüssel gibt es eine Meldung und keine Nachfrage. Sie
+    // löst kein automatisches Wiederverbinden aus.
+    #[test]
+    fn ohne_schluessel_nur_eine_meldung() {
+        let ui = window();
+        assert!(!refuse_unencrypted(&ui, true));
+        assert!(ui.shown.read().unwrap().is_empty());
+        for (id, tip) in [
+            ("123456789", "nf_key_renewal_tip"),
+            ("192.0.2.1", "nf_direct_access_tip"),
+        ] {
+            ui.lc.write().unwrap().id = id.to_owned();
+            assert!(refuse_unencrypted(&ui, false), "{id}");
+            let shown = std::mem::take(&mut *ui.shown.write().unwrap());
+            assert_eq!(shown, [["error", "Error", tip].map(str::to_owned)]);
+            let [msgtype, title, text] = &shown[0];
+            assert!(!check_if_retry(msgtype, title, text, true));
+            for lang in ["de", "en"] {
+                assert_ne!(crate::lang::translate_locale(tip.to_owned(), lang), tip);
+            }
+        }
+    }
+
+    // NetFusion Remote: Die Portweiterleitung meldet sich ohne ausgehandelten Schlüssel nicht an.
+    #[tokio::test]
+    async fn portweiterleitung_nur_mit_ausgehandeltem_schluessel() {
+        for mux in [false, true] {
+            let ui = window();
+            let device = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let id = device.local_addr().unwrap().to_string();
+            ui.lc.write().unwrap().id = id.clone();
+            let local = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let socket = TcpStream::connect(local.local_addr().unwrap()).await.unwrap();
+            let mut forward = Framed::new(socket, BytesCodec::new());
+            let (_sender, mut receiver) = mpsc::unbounded_channel::<Data>();
+            let mut close = false;
+            let refused = timeout(3000, async {
+                if mux {
+                    let login = connect_and_login_mux(
+                        &id, "pw", &mut receiver, ui.clone(), &mut forward, "", "", false, &mut close, "a", 1,
+                    );
+                    matches!(login.await, Ok(None))
+                } else {
+                    let login = connect_and_login(
+                        &id, "pw", &mut receiver, ui.clone(), &mut forward, "", "", false, &mut close, "a", 1,
+                    );
+                    matches!(login.await, Ok(None))
+                }
+            })
+            .await;
+            assert!(matches!(refused, Ok(true)), "mux {mux}");
+            assert!(!close, "der nächste Zugriff versucht es neu");
+            assert_eq!(ui.shown.read().unwrap().len(), 1);
+        }
     }
 
     #[test]

@@ -38,13 +38,25 @@ der **AGPL-3.0**; der vollständige Quellcode aller Änderungen liegt in diesem 
 - Sitzungen beginnen nur mit ausgehandeltem Schlüssel (`identity_handshake` in `src/server.rs`), auch über das
   Relay. Passt der beim Server hinterlegte Schlüssel nicht mehr, wird die Verbindung beendet und das Gerät
   meldet seinen Schlüssel von selbst neu an. Der nächste Versuch nach etwa 15 Sekunden gelingt dann.
+  - Der Techniker bekommt dazu eine Meldung und keine Nachfrage „Trotzdem fortfahren?“
+    (`refuse_unencrypted` in `src/client.rs`). Das gilt auch gegenüber älteren Geräten und für die
+    Portweiterleitung. Von selbst verbindet sich das Programm danach nicht neu.
+  - Kommt die Meldung immer wieder, passt meist die Version oder der Serverschlüssel nicht: NetFusion Remote
+    auf beiden Seiten aktualisieren.
+  - Direkte Verbindungen des Technikers zu einer IP-Adresse sind nicht verschlüsselt und deshalb gesperrt.
 - Keine Aufzeichnung: Die Aufnahme ist unter Windows und in beiden Android-Apps fest abgeschaltet
   (`disable_recording` in `src/common.rs`), auch die automatische. Weder der Server noch der Schalter im
-  Verbindungsfenster schalten sie ein (`permission` in `src/server/connection.rs`). Der Techniker sieht dann
-  keinen Aufnahmeknopf.
+  Verbindungsfenster schalten sie ein (`permission` in `src/server/connection.rs`). Auch der Techniker kann
+  nicht aufnehmen, selbst wenn ein Gerät mit einer älteren Version es noch erlaubt (`recording_disabled`).
+  Knopf und Tastenkürzel sind ausgeblendet.
   - Grenze: Die Sperre wirkt über unseren Client. Wer das Bild empfängt, könnte es mit einem veränderten
     Client oder einem anderen Programm trotzdem aufzeichnen. Technisch verhindern lässt sich das nicht.
-  - Geräte mit einer älteren Version von NetFusion Remote haben die Sperre noch nicht.
+  - Ältere Versionen von NetFusion Remote haben die Sperre noch nicht. Sie greift, sobald Gerät oder
+    Techniker die neue Version nutzt.
+- Keine Bildschirmfotos über die Fernwartung (`disable_screenshots` in `src/common.rs`): Das Gerät lehnt sie
+  immer ab, auch in der Kameraansicht, und der Techniker bekommt eine Meldung. Menüpunkt und Tastenkürzel sind
+  ausgeblendet, auch ältere Geräte werden nicht mehr darum gebeten. Die Grenze ist dieselbe wie bei der
+  Aufzeichnung.
 - Geräte von Kunden antworten nicht auf die Gerätesuche im lokalen Netz (`disable_lan_discovery` in
   `src/common.rs`). RustDesk nennt dort Nummer, Rechnername, Benutzername und MAC-Adresse.
 - „Seiten wechseln“ ist abgeschaltet: Jede Verbindung braucht einen Klick oder den Schlüssel des Geräts.
@@ -93,7 +105,7 @@ neuen Lauf. Bei „Re-run“ bleibt er gleich, für eine neue Fassung also einen
 Veröffentlicht wird nur, wenn der Aufrufer von `flutter-build.yml` ausdrücklich `release: true` angibt.
 
 **Achtung bei alten Zweigen:** Ein von Hand gestarteter Workflow läuft in der Fassung des gewählten Zweigs.
-Zweige von vor dieser Änderung haben `netfusion-build.yml` noch ohne die Sperre auf `master` und würden
+Früher abgezweigte Zweige haben `netfusion-build.yml` noch ohne die Sperre auf `master` und würden
 direkt nach `netfusion-latest` veröffentlichen. Das gilt für `android`, `pflege/testbau-klick`,
 `pruefen/datenschutz`, `pruefen/nur-mit-klick` und jeden anderen Zweig ohne den Job `nur-master`. Den Workflow
 dort nie starten und vor dem Start immer prüfen, dass `master` gewählt ist.
@@ -151,9 +163,11 @@ Einmal im Monat und nach jeder Version von RustDesk. Zuletzt geprüft am 21.12.2
    - `EnableOthers` bleibt aus: `create_cliprdr_context(true, false, …)` in
      `libs/clipboard/src/context_send.rs`, das zweite Argument ist `false`
    - keine Sitzung ohne ausgehandelten Schlüssel (`identity_handshake` in `src/server.rs`,
-     `handle_request_relay` in `src/rendezvous_mediator.rs`)
-   - keine Aufzeichnung (`disable_recording`, `permission` und `recording_after_switch` in
-     `src/server/connection.rs`)
+     `handle_request_relay` in `src/rendezvous_mediator.rs`, `refuse_unencrypted` in `src/client.rs`)
+   - keine Aufzeichnung (`disable_recording` und `recording_disabled` in `src/common.rs`, `permission` und
+     `recording_after_switch` in `src/server/connection.rs`, `update_record_state` in `src/client/io_loop.rs`)
+   - keine Bildschirmfotos: `ScreenshotRequest` in `src/server/connection.rs` wird abgelehnt,
+     `disable_screenshots` in `src/common.rs`
    - Löschen entzogener Schlüssel (`nfOhneEntzogene` in `flutter/lib/netfusion/nf_api.dart`)
 5. Neue Workflows aus dem Original nach `.github/workflows-abgeschaltet/` verschieben.
 6. Die Tabelle der Sicherheitskorrekturen ergänzen, die nicht übernommenen erneut prüfen und den zuletzt geprüften Commit oben eintragen.
@@ -166,8 +180,13 @@ Vor dem Merge müssen auf dem Branch grün sein:
   `verbindungsfenster_laesst_sich_nicht_verstecken`, `direkter_ip_zugriff_bleibt_aus`,
   `freigabemodus_kennwort_wirkt_wie_beides`, `nur_bekannte_sonderformate_werden_angenommen`,
   `nur_passend_bemasste_bilder_werden_angenommen`, `sitzung_nur_mit_ausgehandeltem_schluessel`,
-  `relay_verlangt_immer_verschluesselung` und `aufzeichnung_bleibt_aus`
+  `relay_verlangt_immer_verschluesselung`, `aufzeichnung_bleibt_aus`, `techniker_nimmt_nicht_auf`,
+  `techniker_beginnt_keine_sitzung_ohne_schluessel`, `ohne_schluessel_nur_eine_meldung` und
+  `portweiterleitung_nur_mit_ausgehandeltem_schluessel`
+- ebenfalls in `ci.yml`: `bildschirmfotos_werden_immer_abgelehnt` und
+  `techniker_bittet_nicht_um_bildschirmfotos`
 - `netfusion-testbau.yml`: Tests und Bau unter Windows, darunter `bilder_der_zwischenablage_werden_geprueft`
+  und `netfusion_startseite_test.dart` (Hinweistexte in der schmalen Spalte)
 - `netfusion-android.yml`: alle Flutter-Tests, darunter `netfusion_test.dart`, und beide Apps
 
 Danach mit dem neuen Bau die Verbindungstests von Assistent, Konsole und Apps wiederholen. Erst
@@ -191,7 +210,7 @@ Sicherheitsbezug, auch Grenzfälle. Die übrigen sind Bedienung, Darstellung, Ü
 | `dff642df` | Tasten loslassen, wenn das Tastaturrecht entzogen wird | Windows | ja, `bf519cff` | Rechte |
 | `15624fb6` | Tasten loslassen, wenn der Steuernde getrennt wird | Windows | ja, `f4125f37` | Ende der Sitzung |
 | `79c881d0` | Tasten auch im portablen Dienst loslassen | Windows | ja, `fc083e66` | Ende der Sitzung |
-| `bfd51e92` | `arboard`: strengere Prüfung und Korrekturen bei Bildern in der Zwischenablage | Windows | ja, `@@ARB@@` | Prüfung von Bilddaten. Derselbe Commit `08845a50` wie im Original, fest in `Cargo.lock`. Fork von 1Password/arboard, Lizenz MIT oder Apache-2.0 |
+| `bfd51e92` | `arboard`: strengere Prüfung und Korrekturen bei Bildern in der Zwischenablage | Windows | ja, `e1eee753` | Prüfung von Bilddaten. Derselbe Commit `08845a50` wie im Original, fest in `Cargo.lock`. Fork von 1Password/arboard, Lizenz MIT oder Apache-2.0 |
 | `2b9ff2a8` | `CustomActions.dll` im MSI signieren | Windows | nein | Die Programme sind noch nicht signiert. Pflicht, sobald signiert wird |
 | `2d5254a6` | Grenzen für die Gerätesuche im LAN | Windows, Android | nein | wirkt nur beim Suchenden, NetFusion Remote nutzt die Suche nicht |
 | `16475187` | veraltete API-Adresse beim Seitenwechsel | Windows | nein | „Seiten wechseln“ ist abgeschaltet |
