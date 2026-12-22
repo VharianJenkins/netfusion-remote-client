@@ -17,6 +17,10 @@ der **AGPL-3.0**; der vollständige Quellcode aller Änderungen liegt in diesem 
   - Portable Version: nimmt Verbindungen nur per Klick am Gerät an.
   - Installierte Version: Mit festem Kennwort (Schlüssel des Geräts) verbindet sich der Techniker ohne
     Klick. Ohne Schlüssel geht es nur per Klick.
+  - Den Schlüssel setzt nur der Assistent (`--password` mit Administratorrechten). In der Oberfläche lässt
+    er sich nicht setzen oder ändern, damit kein Anrufer den Kunden dazu überreden kann. Der Kunde kann den
+    dauerhaften Zugriff unter *Einstellungen → Sicherheit* beenden.
+  - Das Verbindungsfenster lässt sich nicht verstecken.
   - Läuft auf dem PC der installierte Dienst, nimmt er die Verbindungen an, auch während die portable
     Version offen ist. Er gibt ihr keine Auskunft über seine Einstellungen. Sie weist deshalb nur darauf
     hin, dass ein dauerhafter Zugriff bestehen kann (`flutter/lib/netfusion/nf_zugang.dart`).
@@ -69,6 +73,8 @@ neuen Lauf. Bei „Re-run“ bleibt er gleich, für eine neue Fassung also einen
 2. *Actions → NetFusion Remote – Windows-Build → Run workflow*
 3. EXE und MSI erscheinen unter *Releases → netfusion-latest*.
 
+Veröffentlicht wird nur, wenn der Aufrufer von `flutter-build.yml` ausdrücklich `release: true` angibt.
+
 Der Workflow läuft nur auf `master` und bekommt keine Secrets. Vor dem Veröffentlichen laufen die
 Rust-Tests. Kommt eine Signatur dazu, nur die dafür nötigen Secrets einzeln übergeben.
 
@@ -100,7 +106,7 @@ Einmal im Monat und nach jeder Version von RustDesk. Zuletzt geprüft am 21.12.2
    [Sicherheitsmeldungen](https://github.com/rustdesk/rustdesk/security/advisories). Viele Korrekturen
    sind im Titel nicht als Sicherheitskorrektur erkennbar, deshalb die Beschreibung lesen.
 3. Je Korrektur festhalten, ob sie Windows oder die Android-Apps betrifft. Übernommen wird nach der Regel
-   unter „Bewusst nicht übernommen“, eine je Commit, mit `git cherry-pick -n <commit>` und dem
+   unter „Sicherheitskorrekturen seit der Abzweigung“, eine je Commit, mit `git cherry-pick -n <commit>` und dem
    Original-Commit in der Nachricht.
 4. Nach dem Zusammenführen prüfen, dass diese Punkte erhalten sind:
    - eigener Server und Schlüssel (`apply_netfusion_branding` in `src/common.rs`)
@@ -109,37 +115,63 @@ Einmal im Monat und nach jeder Version von RustDesk. Zuletzt geprüft am 21.12.2
    - beide Android-Rollen (`apply_netfusion_android_role`, `initPages` in `home_page.dart`)
    - keine Portweiterleitung in der Kunden-App (`permission` in `src/server/connection.rs`)
    - Zugang unter Windows (`apply_netfusion_windows_role`): portabel nur mit Klick, installiert ohne
-     Einmalkennwort
+     Einmalkennwort, Verbindungsfenster immer sichtbar (`allow-hide-cm`)
+   - festes Kennwort in der Oberfläche nur entfernen (`isChangePermanentPasswordDisabled` in
+     `flutter/lib/common.dart`, `set_permanent_password_with_result` in `src/ui_interface.rs`)
    - kein `custom.txt`: `read_custom_client` darf nicht zurückkommen
    - „Seiten wechseln“ aus: `SwitchSidesResponse` in `src/server/connection.rs` wird abgelehnt
    - keine Antwort auf die Gerätesuche (`disable_lan_discovery`)
    - Löschen entzogener Schlüssel (`nfOhneEntzogene` in `flutter/lib/netfusion/nf_api.dart`)
 5. Neue Workflows aus dem Original nach `.github/workflows-abgeschaltet/` verschieben.
-6. Die Liste „Bewusst nicht übernommen“ durchgehen und den zuletzt geprüften Commit oben eintragen.
+6. Die Tabelle der Sicherheitskorrekturen ergänzen, die nicht übernommenen erneut prüfen und den zuletzt geprüften Commit oben eintragen.
 
 Vor dem Merge müssen auf dem Branch grün sein:
 
 - `ci.yml`: Rust-Tests, darunter `keine_fremden_stun_server`, `vorgaben_kommen_nicht_von_aussen`,
-  `seitenwechsel_wird_immer_abgelehnt`, `kunden_app_lehnt_portweiterleitung_ab` und
-  `keine_antwort_auf_geraetesuche`
+  `seitenwechsel_wird_immer_abgelehnt`, `kunden_app_lehnt_portweiterleitung_ab`,
+  `keine_antwort_auf_geraetesuche`, `festes_kennwort_setzt_nur_der_assistent` und
+  `verbindungsfenster_laesst_sich_nicht_verstecken`
 - `netfusion-testbau.yml`: Tests und Bau unter Windows
 - `netfusion-android.yml`: alle Flutter-Tests, darunter `netfusion_test.dart`, und beide Apps
 
 Danach mit dem neuen Bau die Verbindungstests von Assistent, Konsole und Apps wiederholen. Erst
 `netfusion-build.yml` auf `master` veröffentlicht die Windows-Programme.
 
-### Bewusst nicht übernommen
+### Sicherheitskorrekturen seit der Abzweigung
 
 Übernommen werden nur Korrekturen für Windows oder Android, die den Zugang, die Rechte, das Ende einer
 Sitzung, die Verschlüsselung oder bekannte Lücken in Abhängigkeiten betreffen. Alles andere (andere Systeme,
 Bedienung, Übersetzungen, neue Funktionen) bleibt bis zum nächsten Wechsel auf eine neue RustDesk-Version
-liegen; die Tabelle nennt nur die Grenzfälle.
+liegen. Durchgesehen sind alle 72 Commits von `689a3d0e` bis `bfd51e92`. Die Tabelle nennt jeden mit
+Sicherheitsbezug, auch Grenzfälle. Die übrigen sind Bedienung, Darstellung, Übersetzung, Doku oder Bauabläufe.
 
-| Commit im Original | Inhalt | Grund | Wiedervorlage |
-|---|---|---|---|
-| `2d5254a6` | Grenzen für die Gerätesuche im LAN | wirkt nur beim Suchenden, NetFusion Remote nutzt die Suche nicht | nächster Abgleich |
-| `2b9ff2a8` | `CustomActions.dll` im MSI signieren | die Programme sind noch nicht signiert | Pflicht, sobald signiert wird |
-| `bfd51e92` | Bilder in der Zwischenablage (`arboard`) | Fehlerkorrektur ohne bekannten Sicherheitsbezug, wechselt eine Abhängigkeit | nächster Abgleich |
+| Commit im Original | Inhalt | Betrifft | Übernommen | Grund |
+|---|---|---|---|---|
+| `573e6a60`, `863c672f`, `58279186` | OpenSSL 3.5.5 (`openssl` 0.10.78) und zstd aktualisiert | Windows, Android | ja, `f42a1b4a` | bekannte Lücken in Abhängigkeiten |
+| `b93b3360` | Rechner nach der Sitzung auch dann sperren, wenn das Senden scheitert | Windows | ja, `be92f1c2` | Ende der Sitzung |
+| `df2602df` | API-Anfragen über den Server nur nach dem Schlüsselaustausch | Windows, Android | ja, `44db92ae` | Verschlüsselung |
+| `0d0ed8b3` | Härtung aus den Meldungen #17396 bis #17402 | Windows, Android | ja, `02be8c3f` | Rechte und Eingaben der Gegenseite |
+| `51e32937` | virtuelle Bildschirme nur mit Tastaturrecht ändern | Windows | ja, `e27d5073` | Rechte |
+| `dff642df` | Tasten loslassen, wenn das Tastaturrecht entzogen wird | Windows | ja, `bf519cff` | Rechte |
+| `15624fb6` | Tasten loslassen, wenn der Steuernde getrennt wird | Windows | ja, `f4125f37` | Ende der Sitzung |
+| `79c881d0` | Tasten auch im portablen Dienst loslassen | Windows | ja, `fc083e66` | Ende der Sitzung |
+| `bfd51e92` | `arboard`: Bild in der Zwischenablage, das mehr Daten angibt als vorhanden, wird abgelehnt; dazu Fehler bei Bildern | Windows | **nein, offen** | Die Lücke (Lesen über das Pufferende) steckt auch in unserem Stand `c7d5781f`. Auslösen kann sie laut Original nur ein Programm, das schon auf dem PC läuft, ein Absturz ist nicht bekannt. Bringt viel neuen Code für Bilder mit, deshalb einzeln übernehmen und testen |
+| `2b9ff2a8` | `CustomActions.dll` im MSI signieren | Windows | nein | Die Programme sind noch nicht signiert. Pflicht, sobald signiert wird |
+| `2d5254a6` | Grenzen für die Gerätesuche im LAN | Windows, Android | nein | wirkt nur beim Suchenden, NetFusion Remote nutzt die Suche nicht |
+| `16475187` | veraltete API-Adresse beim Seitenwechsel | Windows | nein | „Seiten wechseln“ ist abgeschaltet |
+| `9795cc06` | Dateiübertragung schneller; verspätete Bestätigungen werden dabei ignoriert | Windows | nein | Tempo. Die Prüfung der Bestätigungen gehört zur neuen Leseschleife |
+| `536249f4` | WebRTC nach einem Netzwerkfehler weiter lesen | Windows | nein | Verfügbarkeit, WebRTC ist abgeschaltet |
+| `895e5bfb` | rechte Alt-Taste beim Verlassen der Sitzung loslassen | Windows (Steuernder) | nein | Bedienung, nur mit Eingabequelle 2 und im Web |
+| `65131e61` | AltGr im Web-Client loslassen | keins von beiden | nein | nur Web |
+| `431aea0c` | Anmeldekennwort nur am Anmelde- oder Sperrbildschirm eintippen | Linux-Ziele | nein | Ziele von NetFusion Remote sind Windows und Android |
+| `a0a92e9a` | Sperrtaste nicht am Sperrbildschirm senden | Linux, macOS | nein | anderes System |
+| `4bc7c921`, `90c8cff4`, `302a3c36` | hängende Tasten loslassen | Linux | nein | anderes System |
+| `ab110839` | Privatmodus | Linux | nein | anderes System, neue Funktion |
+| `b8a26b91` | Einstellungen beim Benutzerwechsel abgleichen | macOS | nein | anderes System |
+| `0ecb288f` | TLS-Prüfung beim Laden von CMake | Linux (Docker) | nein | Docker-Bau wird nicht genutzt |
+| `70e85d26` | Datenschutzlink mit HTTPS | alte Oberfläche | nein | wird nicht ausgeliefert |
+
+Ohne Vorlage im Original sind `serde_json` 1.0.157 und `crossbeam-channel` 0.5.15 aktualisiert (`9a5855c8`).
 
 `quinn-proto` 0.11.15 hat bekannte Lücken, die auch im Original offen sind. Das Paket steht nur in
 `Cargo.lock`: HTTP/3 ist nicht eingeschaltet, es wird nicht mitgebaut. Bei jedem Abgleich prüfen, ob das
@@ -150,4 +182,5 @@ noch stimmt.
 - Einstellungen im Dienst nur mit Administratorrechten annehmen
 - Bei der Installation über die EXE nicht mehr die ganze Profildatei übernehmen
 - `api-server` fest vorgeben
+- Eigene Datenschutzseite verlinken; die Links auf die Seite von RustDesk sind entfernt
 - Beim Update keine Kopie von `custom.txt` mehr zwischenlagern
