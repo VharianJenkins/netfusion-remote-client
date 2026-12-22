@@ -145,7 +145,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Failed to make direct connection to remote desktop", "Direkte Verbindung zum entfernten Desktop ist fehlgeschlagen"),
         ("Set Password", "Passwort festlegen"),
         ("OS Password", "Betriebssystem-Passwort"),
-        ("install_tip", "Die Installation richtet diesen PC für den dauerhaften Zugriff ein. Für eine einmalige Sitzung ist sie nicht nötig."),
+        ("install_tip", "Aufgrund der Benutzerkontensteuerung (UAC) kann RustDesk in manchen Fällen nicht ordnungsgemäß funktionieren. Um die Benutzerkontensteuerung zu umgehen, klicken Sie bitte auf die Schaltfläche unten und installieren RustDesk auf dem System."),
         ("Click to upgrade", "Zum Upgraden klicken"),
         ("Configure", "Konfigurieren"),
         ("config_acc", "Um Ihren PC aus der Ferne zu steuern, müssen Sie RustDesk Zugriffsrechte erteilen."),
@@ -838,5 +838,6 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("nf_unattended_tip", "Auf diesem PC ist der dauerhafte Zugriff eingerichtet. NetFusion Systems kann sich ohne Ihre Bestätigung verbinden."),
         ("nf_unattended_unknown_tip", "Ist der dauerhafte Zugriff eingerichtet, kann sich NetFusion Systems ohne Ihre Bestätigung verbinden."),
         ("nf_installed_beside_tip", "Auf diesem PC ist NetFusion Remote installiert. Ist der dauerhafte Zugriff eingerichtet, kann sich NetFusion Systems ohne Ihre Bestätigung verbinden."),
+        ("nf_install_tip", "Die Installation richtet diesen PC für den dauerhaften Zugriff ein. Für eine einmalige Sitzung ist sie nicht nötig."),
     ].iter().cloned().collect();
 }

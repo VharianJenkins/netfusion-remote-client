@@ -479,6 +479,19 @@ mod test {
     }
 
     #[test]
+    fn installationshinweis_nennt_dauerhaften_zugriff_in_jeder_sprache() {
+        for (lang, _) in super::LANGS {
+            let text = super::translate_locale("nf_install_tip".to_owned(), lang);
+            let expected = if *lang == "de" {
+                "dauerhaften Zugriff"
+            } else {
+                "permanent access"
+            };
+            assert!(text.contains(expected), "{lang}: {text}");
+        }
+    }
+
+    #[test]
     fn test_id_input_tips_show_the_syntax_the_id_field_accepts() {
         use super::*;
 
