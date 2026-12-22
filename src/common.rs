@@ -3837,9 +3837,14 @@ mod netfusion_tests {
         assert!(test_ipv6().await.is_none());
     }
 
-    // Ein Test für beide Rollen, weil die festen Vorgaben für den ganzen Prozess gelten.
+    // Eigener Prozess, weil die festen Vorgaben sonst andere Tests stören.
     #[test]
     fn windows_zugang_je_nach_rolle() {
+        const CHILD: &str = "NF_TEST_ROLLE";
+        if std::env::var_os(CHILD).is_none() {
+            let name = "common::netfusion_tests::windows_zugang_je_nach_rolle";
+            return run_as_child(CHILD, name);
+        }
         use hbb_common::password_security::{
             approve_mode, permanent_enabled, temporary_enabled, ApproveMode,
         };
