@@ -2538,6 +2538,12 @@ fn apply_netfusion_branding() {
             .unwrap()
             .insert("hide-server-settings".to_owned(), "Y".to_owned());
     }
+    // Die Gegenseite lehnt „Seiten wechseln“ immer ab (`SwitchSidesResponse` in
+    // src/server/connection.rs). Der Menüpunkt würde nur die laufende Sitzung beenden.
+    config::BUILTIN_SETTINGS
+        .write()
+        .unwrap()
+        .insert("hide-toolbar-switch-sides".to_owned(), "Y".to_owned());
     disable_foreign_stun_servers();
     #[cfg(target_os = "android")]
     apply_netfusion_android_role();
@@ -3645,7 +3651,12 @@ mod netfusion_tests {
             return;
         }
 
-        // Ein gültig signiertes custom.txt neben dem Programm darf nichts bewirken
+        // Ein custom.txt neben dem Programm darf nichts bewirken. Die Datei ist mit einem
+        // Testschlüssel signiert. Der frühere Leser wurde für den fehlschlagenden Test auf diesen
+        // Schlüssel umgestellt und ist seitdem entfernt. Käme er mit dem Schlüssel von RustDesk
+        // zurück, würde er die Datei wegen der Signatur ablehnen, und die Werte unten blieben leer.
+        // Deshalb darf auch sein Name hier nicht wieder auftauchen, siehe NETFUSION.md.
+        assert!(!include_str!("common.rs").contains(concat!("fn read_custom", "_client")));
         let settings = json!({
             "password": "von-aussen",
             "override-settings": {
@@ -3674,6 +3685,7 @@ mod netfusion_tests {
             get(&config::BUILTIN_SETTINGS, "allow-logon-screen-password") == "Y",
             get(&config::HARD_SETTINGS, "password") == "von-aussen",
         ];
+        assert_eq!(get(&config::BUILTIN_SETTINGS, "hide-toolbar-switch-sides"), "Y");
 
         // Als installiert gilt nur der Ordner aus der Registry, nicht einer aus der Umgebung
         let dir = std::env::temp_dir().join(format!("nf-installiert-{}", std::process::id()));
