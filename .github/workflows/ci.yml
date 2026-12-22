@@ -182,7 +182,7 @@ jobs:
         save-if: ${{ github.ref == 'refs/heads/master' }}
 
     - name: Tests zu NetFusion
-      run: cargo test --locked --target=${{ matrix.job.target }} --lib --no-fail-fast -- netfusion_tests
+      run: cargo test --locked --target=${{ matrix.job.target }} --lib --no-fail-fast -- netfusion_tests freigabemodus_kennwort clipboard::proto
 
   bridge:
     uses: ./.github/workflows/bridge.yml
@@ -201,4 +201,4 @@ jobs:
         run: |
           flutter pub get --enforce-lockfile
           git -C "$FLUTTER_ROOT" apply "$GITHUB_WORKSPACE/.github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff"
-          flutter test --timeout 60s
+          flutter test --reporter expanded --timeout 60s
