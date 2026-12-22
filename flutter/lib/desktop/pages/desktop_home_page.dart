@@ -16,6 +16,7 @@ import 'package:flutter_hbb/desktop/widgets/update_progress.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/server_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
+import 'package:flutter_hbb/netfusion/nf_zugang.dart';
 import 'package:flutter_hbb/utils/multi_window_manager.dart';
 import 'package:flutter_hbb/utils/platform_channel.dart';
 import 'package:get/get.dart';
@@ -292,8 +293,14 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     RxBool refreshHover = false.obs;
     RxBool editHover = false.obs;
     final textColor = Theme.of(context).textTheme.titleLarge?.color;
-    final showOneTime = model.approveMode != 'click' &&
-        model.verificationMethod != kUsePermanentPassword;
+    final showOneTime = nfZeigtEinmalkennwort(
+      portabel: isOptionFixed(kOptionApproveMode),
+      geladen: model.passwordModelLoaded,
+      approveMode: model.approveMode,
+      verificationMethod: model.verificationMethod,
+    );
+    // NetFusion Remote: kein Feld für ein Einmalkennwort, das nichts bewirkt
+    if (!showOneTime) return const SizedBox.shrink();
     return Container(
       margin: EdgeInsets.only(left: 20.0, right: 16, top: 13, bottom: 13),
       child: Row(
@@ -411,10 +418,26 @@ class _DesktopHomePageState extends State<DesktopHomePage>
             height: 10.0,
           ),
           if (!isOutgoingOnly)
-            Text(
-              translate("desk_tip"),
-              overflow: TextOverflow.clip,
-              style: Theme.of(context).textTheme.bodySmall,
+            ChangeNotifierProvider.value(
+              value: gFFI.serverModel,
+              child: Consumer<ServerModel>(
+                builder: (context, model, child) {
+                  final hinweis = nfZugangHinweis(
+                    // Nur die portable Version gibt den Freigabemodus fest vor
+                    portabel: isOptionFixed(kOptionApproveMode),
+                    installiertAufPc: bind.mainIsInstalled(),
+                    geladen: model.passwordModelLoaded,
+                    approveMode: model.approveMode,
+                    verificationMethod: model.verificationMethod,
+                    kennwort: model.permanentPasswordState,
+                  );
+                  return Text(
+                    hinweis == null ? '' : translate(hinweis),
+                    overflow: TextOverflow.clip,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  );
+                },
+              ),
             ),
           if (isOutgoingOnly)
             Text(
@@ -718,6 +741,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     super.initState();
     _updateTimer = periodic_immediate(const Duration(seconds: 1), () async {
       await gFFI.serverModel.fetchID();
+      if (!isOptionFixed(kOptionApproveMode)) {
+        await gFFI.serverModel.updatePermanentPasswordState();
+      }
       final error = await bind.mainGetError();
       if (systemError != error) {
         systemError = error;
