@@ -4161,13 +4161,29 @@ impl Connection<'_> {
                     // TODO: Maybe we can do a voice call from cm directly.
                 }
                 Some(message::Union::ScreenshotRequest(request)) => {
-                    // NetFusion Remote: Bildschirmfotos sind abgeschaltet, auch von der Kamera
-                    let mut response = ScreenshotResponse::new();
-                    response.sid = request.sid;
-                    response.msg = crate::common::SCREENSHOTS_DISABLED.to_owned();
-                    let mut msg_out = Message::new();
-                    msg_out.set_screenshot_response(response);
-                    self.send(msg_out).await;
+                    // Requests are kept until their display is captured, so one that names no
+                    // display would stay in the global map for the life of the process.
+                    if request.display as usize
+                        >= Self::screenshot_source_count(self.video_source())
+                    {
+                        let mut response = ScreenshotResponse::new();
+                        response.sid = request.sid;
+                        response.msg =
+                            "Failed to take screenshot, please try again later.".to_owned();
+                        let mut msg_out = Message::new();
+                        msg_out.set_screenshot_response(response);
+                        self.send(msg_out).await;
+                        return true;
+                    }
+                    if let Some(tx) = self.inner.tx.clone() {
+                        crate::video_service::set_take_screenshot(
+                            self.video_source(),
+                            request.display as _,
+                            request.sid.clone(),
+                            tx,
+                        );
+                        self.refresh_video_display(Some(request.display as usize));
+                    }
                 }
                 Some(message::Union::PortForwardChannel(ch)) => self.handle_port_forward_channel(ch),
                 Some(message::Union::TerminalAction(action)) => {
@@ -4703,6 +4719,14 @@ impl Connection<'_> {
             VideoSource::Monitor => display_service::get_sync_displays().len(),
             VideoSource::Camera => camera::Cameras::get_sync_cameras().len(),
         }
+    }
+
+    fn screenshot_source_count(video_source: VideoSource) -> usize {
+        #[cfg(all(target_os = "linux", feature = "drm"))]
+        if video_source == VideoSource::Monitor && !crate::platform::linux::is_x11() {
+            return super::wayland::capture_display_count();
+        }
+        Self::video_source_count(video_source)
     }
 
     fn video_source(&self) -> VideoSource {
@@ -7916,53 +7940,62 @@ mod test {
         assert_eq!(results, [([false; 8], [false; 8]); 4]);
     }
 
-    // NetFusion Remote: Das Gerät lehnt Bildschirmfotos ab, vom Bildschirm und von der Kamera. Der
-    // Techniker bekommt eine Antwort, statt zu warten.
+    // NetFusion Remote: Der Techniker darf einzelne Bildschirmfotos machen. Das Gerät antwortet mit dem
+    // Bild und bei einer ungültigen Bildschirmnummer mit einer Meldung.
     #[test]
-    fn bildschirmfotos_werden_immer_abgelehnt() {
+    fn bildschirmfotos_werden_beantwortet() {
         const CHILD: &str = "NF_TEST_BILDSCHIRMFOTOS";
         if std::env::var_os(CHILD).is_none() {
-            let name = "server::connection::test::bildschirmfotos_werden_immer_abgelehnt";
+            let name = "server::connection::test::bildschirmfotos_werden_beantwortet";
             return crate::common::netfusion_tests::run_as_child(CHILD, name);
         }
         *config::APP_NAME.write().unwrap() = format!("NetFusion-Test-{}", std::process::id());
         crate::common::apply_netfusion_windows_role(true);
         assert!(Config::set_permanent_password("Schluessel-1"));
         let rt = tokio::runtime::Runtime::new().unwrap();
-        let ask = |scope: fn(&mut LoginRequest)| {
-            rt.block_on(async {
-                let (_, mut controller) = password_login("Schluessel-1", scope).await;
+        // Kennung, ob eine Meldung kam, und der Anfang der Bilddaten
+        let answers = rt.block_on(async {
+            let (_, mut controller) = password_login("Schluessel-1", |_| {}).await;
+            display_service::set_sync_displays_for_test(vec![DisplayInfo::default()]);
+            let mut answers = Vec::new();
+            for display in [0, 1] {
                 let request = msg(|m| {
                     m.set_screenshot_request(ScreenshotRequest {
-                        sid: "nf-sid".to_owned(),
+                        display,
+                        sid: format!("nf-sid-{display}"),
                         ..Default::default()
                     })
                 });
                 controller.send(&request).await.unwrap();
-                hbb_common::timeout(5000, async {
+                let answer = hbb_common::timeout(10_000, async {
                     loop {
-                        let frame = controller.next().await?.ok()?;
-                        let message = Message::parse_from_bytes(&frame).unwrap();
+                        // Der Test liefert das Bild, das sonst der Videodienst aufnimmt
+                        video_service::answer_screenshot_for_test(
+                            VideoSource::Monitor,
+                            display as usize,
+                            (2, 1, vec![255; 8]),
+                        );
+                        let Ok(frame) = hbb_common::timeout(100, controller.next()).await else {
+                            continue;
+                        };
+                        let message = Message::parse_from_bytes(&frame?.ok()?).ok()?;
                         if let Some(message::Union::ScreenshotResponse(r)) = message.union {
-                            return Some((r.sid, r.msg, r.data.len()));
+                            let start = r.data.iter().take(4).copied().collect::<Vec<_>>();
+                            return Some((r.sid, r.msg.is_empty(), start));
                         }
                     }
                 })
-                .await
-                .ok()
-                .flatten()
-            })
-        };
-        let answers = [ask(|_| {}), ask(|lr| lr.set_view_camera(ViewCamera::default()))];
+                .await;
+                answers.push(answer.ok().flatten());
+            }
+            answers
+        });
         if let Some(dir) = Config::file().parent() {
             std::fs::remove_dir_all(dir).ok();
         }
-        let refused = (
-            "nf-sid".to_owned(),
-            crate::common::SCREENSHOTS_DISABLED.to_owned(),
-            0,
-        );
-        assert_eq!(answers, [Some(refused.clone()), Some(refused)]);
+        let picture = ("nf-sid-0".to_owned(), true, b"\x89PNG".to_vec());
+        let refused = ("nf-sid-1".to_owned(), false, Vec::new());
+        assert_eq!(answers, [Some(picture), Some(refused)]);
     }
 
     // NetFusion Remote: Ohne ausgehandelten Schlüssel beginnt keine Sitzung. Passt der beim Server

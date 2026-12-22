@@ -306,7 +306,6 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("nf_access", "Access"),
         ("nf_access_click", "Only with your approval"),
         ("nf_access_both", "With your approval or through permanent access"),
-        ("Bildschirmfotos sind in NetFusion Remote abgeschaltet.", "Screenshots are disabled in NetFusion Remote."),
         ("nf_key_renewal_tip", "The key of the device is being renewed. Please connect again in about 15 seconds.\nIf the error persists, please update NetFusion Remote on both sides."),
         ("nf_direct_access_tip", "Direct connections to an IP address are not encrypted and therefore blocked. Please use the ID of the device."),
         ("nf_id_input_tip", "Enter the ID of the device."),

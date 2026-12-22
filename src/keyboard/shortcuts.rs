@@ -287,7 +287,6 @@ fn reload_from_raw(raw: &str, platform: &str, is_wayland: bool) {
 /// Abgeschaltete Funktionen haben auch kein Tastenkürzel, siehe src/common.rs.
 fn action_disabled_by_netfusion(action: &str) -> bool {
     match action {
-        action_id::SCREENSHOT => crate::common::screenshots_disabled(),
         action_id::TOGGLE_RECORDING => crate::common::recording_disabled(),
         action_id::SWITCH_SIDES => {
             crate::get_builtin_option(base::config::keys::OPTION_HIDE_TOOLBAR_SWITCH_SIDES) == "Y"
@@ -1288,7 +1287,7 @@ mod tests {
         assert_eq!(active().len(), 4);
         crate::common::load_custom_client();
         crate::common::apply_netfusion_windows_role(true);
-        assert_eq!(active(), [action_id::TOGGLE_MUTE]);
+        assert_eq!(active(), [action_id::SCREENSHOT, action_id::TOGGLE_MUTE]);
     }
 
     #[cfg(feature = "flutter")]
