@@ -7958,7 +7958,7 @@ mod test {
             let (_, mut controller) = password_login("Schluessel-1", |_| {}).await;
             display_service::set_sync_displays_for_test(vec![DisplayInfo::default()]);
             let mut answers = Vec::new();
-            for display in [0, 1] {
+            for display in [0, 1, -1] {
                 let request = msg(|m| {
                     m.set_screenshot_request(ScreenshotRequest {
                         display,
@@ -7994,8 +7994,9 @@ mod test {
             std::fs::remove_dir_all(dir).ok();
         }
         let picture = ("nf-sid-0".to_owned(), true, b"\x89PNG".to_vec());
-        let refused = ("nf-sid-1".to_owned(), false, Vec::new());
-        assert_eq!(answers, [Some(picture), Some(refused)]);
+        let refused = |sid: &str| (sid.to_owned(), false, Vec::new());
+        let [above, negative] = ["nf-sid-1", "nf-sid--1"].map(refused);
+        assert_eq!(answers, [Some(picture), Some(above), Some(negative)]);
     }
 
     // NetFusion Remote: Ohne ausgehandelten Schlüssel beginnt keine Sitzung. Passt der beim Server

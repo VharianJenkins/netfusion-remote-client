@@ -429,6 +429,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                 },
               ),
             ),
+          if (!isOutgoingOnly)
+            NfHinweistext(translate('nf_screen_tip')).marginOnly(top: 8),
           if (isOutgoingOnly)
             Text(
               translate("outgoing_only_desk_tip"),

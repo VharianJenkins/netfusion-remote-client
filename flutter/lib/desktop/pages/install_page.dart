@@ -264,9 +264,15 @@ class _InstallPageBodyState extends State<_InstallPageBody>
                             size: 32, color: Colors.orange.shade700)
                         .marginOnly(left: 13, right: 16),
                     Expanded(
-                      child: Text(
-                        translate('nf_install_tip'),
-                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            translate('nf_install_tip'),
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          Text(translate('nf_screen_tip')),
+                        ],
                       ),
                     ),
                   ],

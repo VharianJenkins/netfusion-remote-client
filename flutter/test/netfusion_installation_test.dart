@@ -82,7 +82,8 @@ void main() {
     await _zeigeSeite(tester, _Binding(texte: kurz));
     final hinweis = find.text('nf_install_tip');
     expect(hinweis, findsOneWidget);
-    expect(tester.getBottomLeft(hinweis).dy,
+    expect(find.text('nf_screen_tip'), findsOneWidget);
+    expect(tester.getBottomLeft(find.text('nf_screen_tip')).dy,
         lessThanOrEqualTo(tester.getTopLeft(find.text('b')).dy));
     expect(
         find.byTooltip(
@@ -94,13 +95,21 @@ void main() {
     await _zeigeSeite(tester, _Binding(nurSteuern: true, texte: kurz));
     expect(find.text('b'), findsOneWidget);
     expect(find.text('nf_install_tip'), findsNothing);
+    expect(find.text('nf_screen_tip'), findsNothing);
   }, variant: _windows);
 
   testWidgets('deutscher Text passt ohne Scrollen ins Fenster', (tester) async {
-    final text = RegExp(r'\("nf_install_tip", "([^"]+)"\)')
+    String deutsch(String name) => RegExp('\\("$name", "([^"]+)"\\)')
         .firstMatch(File('../src/lang/de.rs').readAsStringSync())!
         .group(1)!;
-    await _zeigeSeite(tester, _Binding(texte: {...kurz, 'nf_install_tip': text}));
+    final text = deutsch('nf_install_tip');
+    await _zeigeSeite(
+        tester,
+        _Binding(texte: {
+          ...kurz,
+          'nf_install_tip': text,
+          'nf_screen_tip': deutsch('nf_screen_tip'),
+        }));
     final hinweis = tester.getRect(find.text(text));
     final knopf = tester.getRect(find
         .ancestor(of: find.text('b'), matching: find.bySubtype<ElevatedButton>()));

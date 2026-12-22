@@ -19,15 +19,15 @@
                 <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
                 <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
 
-                <Control Id="FolderLabel" Type="Text" X="20" Y="60" Width="290" Height="18" NoPrefix="yes" Text="!(loc.InstallDirDlgFolderLabel)" />
-                <Control Id="Folder" Type="PathEdit" X="20" Y="80" Width="320" Height="18" Property="WIXUI_INSTALLDIR" Indirect="yes" />
-                <Control Id="ChangeFolder" Type="PushButton" X="20" Y="100" Width="56" Height="17" Text="!(loc.InstallDirDlgChange)" />
+                <Control Id="FolderLabel" Type="Text" X="20" Y="50" Width="290" Height="14" NoPrefix="yes" Text="!(loc.InstallDirDlgFolderLabel)" />
+                <Control Id="Folder" Type="PathEdit" X="20" Y="64" Width="320" Height="18" Property="WIXUI_INSTALLDIR" Indirect="yes" />
+                <Control Id="ChangeFolder" Type="PushButton" X="20" Y="84" Width="56" Height="17" Text="!(loc.InstallDirDlgChange)" />
 
-                <Control Id="ChkBoxStartMenuShortcuts" Type="CheckBox" X="20" Y="122" Width="290" Height="17" Property="STARTMENUSHORTCUTS" CheckBoxValue="1" Text="!(loc.MyInstallDirDlgStartMenuShortcuts)" />
-                <Control Id="ChkBoxDesktopShortcuts" Type="CheckBox" X="20" Y="140" Width="290" Height="17" Property="DESKTOPSHORTCUTS" CheckBoxValue="1" Text="!(loc.MyInstallDirDlgDesktopShortcuts)" />
-                <Control Id="ChkBoxInstallPrinter" Type="CheckBox" X="20" Y="158" Width="290" Height="17" Property="PRINTER" CheckBoxValue="1" Text="!(loc.MyInstallDirDlgPrinter)" />
+                <Control Id="ChkBoxStartMenuShortcuts" Type="CheckBox" X="20" Y="103" Width="290" Height="17" Property="STARTMENUSHORTCUTS" CheckBoxValue="1" Text="!(loc.MyInstallDirDlgStartMenuShortcuts)" />
+                <Control Id="ChkBoxDesktopShortcuts" Type="CheckBox" X="20" Y="120" Width="290" Height="17" Property="DESKTOPSHORTCUTS" CheckBoxValue="1" Text="!(loc.MyInstallDirDlgDesktopShortcuts)" />
+                <Control Id="ChkBoxInstallPrinter" Type="CheckBox" X="20" Y="137" Width="290" Height="17" Property="PRINTER" CheckBoxValue="1" Text="!(loc.MyInstallDirDlgPrinter)" />
 
-                <Control Id="PermanentAccessHint" Type="Text" X="20" Y="177" Width="335" Height="55" NoPrefix="yes" Text="!(loc.MyInstallDirDlgPermanentAccessDe)&#13;&#10;!(loc.MyInstallDirDlgPermanentAccess)" />
+                <Control Id="PermanentAccessHint" Type="Text" X="20" Y="155" Width="335" Height="78" NoPrefix="yes" Text="!(loc.MyInstallDirDlgPermanentAccessDe)&#13;&#10;!(loc.MyInstallDirDlgPermanentAccess)" />
             </Dialog>
         </UI>
     </Fragment>

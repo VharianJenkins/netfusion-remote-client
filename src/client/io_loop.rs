@@ -162,7 +162,7 @@ impl<T: InvokeUiSession> Remote<T> {
     }
 
     pub async fn io_loop(&mut self, key: &str, token: &str, round: u32) {
-        if client::refuse_direct_address(&self.handler) {
+        if client::refuse_foreign_address(&self.handler) {
             self.handle_disconnected(round);
             return;
         }
@@ -3318,21 +3318,25 @@ mod tests {
         assert_eq!(done.ok(), Some(0));
     }
 
-    // NetFusion Remote: Zu einer IP-Adresse wird gar nicht erst verbunden.
+    // NetFusion Remote: Zu einer IP-Adresse oder über einen anderen Server wird gar nicht erst verbunden.
     #[tokio::test]
-    async fn techniker_verbindet_sich_nicht_mit_ip_adresse() {
+    async fn techniker_verbindet_sich_nicht_mit_fremder_adresse() {
         let listener = hbb_common::tcp::new_listener("127.0.0.1:0", false)
             .await
             .unwrap();
-        let id = listener.local_addr().unwrap().to_string();
-        let (sender, receiver) = mpsc::unbounded_channel::<Data>();
-        let mut remote = Remote::new(Session::<FlutterHandler>::default(), receiver, sender);
-        remote.handler.lc.write().unwrap().id = id;
-        let round = hbb_common::timeout(5000, remote.io_loop("", "", 0));
-        let (round, accepted) =
-            tokio::join!(round, hbb_common::timeout(1000, listener.accept()));
-        assert!(round.is_ok());
-        assert!(accepted.is_err(), "es gab einen Verbindungsversuch");
+        let addr = listener.local_addr().unwrap();
+        for input in [addr.to_string(), format!("123456789@{addr}")] {
+            let (sender, receiver) = mpsc::unbounded_channel::<Data>();
+            let mut remote = Remote::new(Session::<FlutterHandler>::default(), receiver, sender);
+            let kind = ConnType::DEFAULT_CONN;
+            let lc = remote.handler.lc.clone();
+            lc.write().unwrap().initialize(input.clone(), kind, None, false, None, None, None, "");
+            let round = hbb_common::timeout(5000, remote.io_loop("", "", 0));
+            let (round, accepted) =
+                tokio::join!(round, hbb_common::timeout(3000, listener.accept()));
+            assert!(accepted.is_err(), "{input}: es gab einen Verbindungsversuch");
+            assert!(round.is_ok());
+        }
     }
 
     // NetFusion Remote: Der Techniker nimmt nicht auf, auch wenn ein älteres Gerät es erlaubt.

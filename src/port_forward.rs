@@ -81,6 +81,10 @@ pub async fn listen(
     remote_host: String,
     remote_port: i32,
 ) -> ResultType<()> {
+    // Vor allem anderen, sonst ginge bei RDP schon das Fenster von Windows auf
+    if refuse_foreign_address(&interface) {
+        return Ok(());
+    }
     let listener = tcp::new_listener(format!("127.0.0.1:{}", port), true).await?;
     let addr = listener.local_addr()?;
     log::info!("listening on port {:?}", addr);
@@ -96,9 +100,6 @@ pub async fn listen(
         tokio::select! {
             Ok((forward, addr)) = listener.accept() => {
                 log::info!("new connection from {:?}", addr);
-                if refuse_direct_address(&interface) {
-                    continue;
-                }
                 // NetFusion Remote: Portweiterleitung nur mit Mux
                 match tunnel.claim() {
                     Claim::Muxed(handle) => {
@@ -603,41 +604,81 @@ mod login_tests {
         l.local_addr().unwrap().port()
     }
 
-    // NetFusion Remote: Bei einer IP-Adresse kommt sofort die passende Meldung, ob der Port am Gerät
-    // offen ist oder nicht. Es gibt keinen Verbindungsversuch und kein Wiederholen.
-    #[tokio::test]
-    async fn portweiterleitung_verbindet_sich_nicht_mit_ip_adresse() {
-        let device = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let open = device.local_addr().unwrap().port();
-        for device_port in [free_port(), open] {
-            let mut ui = window();
-            ui.id = format!("127.0.0.1:{device_port}");
-            let port = free_port();
-            let (sender, receiver) = mpsc::unbounded_channel::<Data>();
-            let listening = listen(
-                ui.id.clone(), "pw".to_owned(), port.into(), ui.clone(), receiver, "", "",
-                ui.lc.clone(), "a".to_owned(), 1,
-            );
-            let access = async {
-                let mut app = loop {
-                    match TcpStream::connect(("127.0.0.1", port)).await {
-                        Ok(app) => break app,
-                        Err(_) => sleep(Duration::from_millis(20)).await,
-                    }
-                };
-                let closed = tokio::io::AsyncReadExt::read(&mut app, &mut [0; 1]).await;
-                sender.send(Data::Close).unwrap();
-                closed
-            };
-            let done = timeout(10_000, async { tokio::join!(listening, access) }).await;
-            let (listened, closed) = done.unwrap();
-            assert!(listened.is_ok());
-            assert!(!matches!(closed, Ok(1..)));
+    /// Der Handler, wie ihn Fenster, Link und Kommandozeile für diese Eingabe anlegen
+    fn opened_with(input: &str) -> Ui {
+        let mut ui = window();
+        let id = input.to_owned();
+        let kind = ConnType::PORT_FORWARD;
+        ui.lc.write().unwrap().initialize(id, kind, None, false, None, None, None, "");
+        ui.id = ui.lc.read().unwrap().get_id().to_owned();
+        ui
+    }
+
+    // NetFusion Remote: Verbunden wird nur mit der Nummer des Geräts und über den eigenen Server.
+    #[test]
+    fn nur_die_nummer_wird_angenommen() {
+        for (input, tip) in [
+            ("123456789@192.0.2.1", "nf_other_server_tip"),
+            ("123456789@example.org?key=abc", "nf_other_server_tip"),
+            ("123456789/r@example.org", "nf_other_server_tip"),
+            ("123456789@public", "nf_other_server_tip"),
+            ("123456789@", "nf_other_server_tip"),
+            ("192.0.2.1", "nf_direct_access_tip"),
+            ("192.0.2.1/r", "nf_direct_access_tip"),
+            ("example.org:21118", "nf_direct_access_tip"),
+        ] {
+            let ui = opened_with(input);
+            assert!(refuse_foreign_address(&ui), "{input}");
             let shown = ui.shown.read().unwrap().clone();
-            assert_eq!(shown, [["error", "Error", "nf_direct_access_tip"].map(str::to_owned)]);
-            assert!(!check_if_retry("error", "Error", "nf_direct_access_tip", true));
+            assert_eq!(shown, [["error", "Error", tip].map(str::to_owned)], "{input}");
+            assert!(!check_if_retry("error", "Error", tip, true));
+            for lang in ["de", "en"] {
+                assert_ne!(crate::lang::translate_locale(tip.to_owned(), lang), tip);
+            }
+        }
+        for (input, relay) in [("123456789", false), ("123456789/r", true)] {
+            let ui = opened_with(input);
+            assert!(!refuse_foreign_address(&ui), "{input}");
+            assert!(ui.shown.read().unwrap().is_empty());
+            let lc = ui.lc.read().unwrap();
+            assert_eq!(lc.get_id(), "123456789");
+            assert!(lc.force_relay || !relay);
+        }
+    }
+
+    // NetFusion Remote: Bei einer fremden Adresse endet die Weiterleitung sofort mit der passenden
+    // Meldung, noch bevor ein lokaler Port offen ist. Port 0 steht für RDP.
+    #[tokio::test]
+    async fn portweiterleitung_verbindet_sich_nicht_mit_fremder_adresse() {
+        let device = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let open = device.local_addr().unwrap();
+        let start = |ui: &Ui, port: i32, receiver| {
+            listen(
+                ui.id.clone(), "pw".to_owned(), port, ui.clone(), receiver, "", "",
+                ui.lc.clone(), "a".to_owned(), 1,
+            )
+        };
+        for (input, tip) in [
+            (format!("127.0.0.1:{}", free_port()), "nf_direct_access_tip"),
+            (open.to_string(), "nf_direct_access_tip"),
+            (format!("123456789@{open}"), "nf_other_server_tip"),
+        ] {
+            for port in [free_port(), 0] {
+                let ui = opened_with(&input);
+                let (_sender, receiver) = mpsc::unbounded_channel::<Data>();
+                let ended = timeout(3000, start(&ui, port.into(), receiver)).await;
+                assert!(matches!(ended, Ok(Ok(()))), "{input}");
+                let shown = ui.shown.read().unwrap().clone();
+                assert_eq!(shown, [["error", "Error", tip].map(str::to_owned)]);
+            }
         }
         assert!(timeout(500, device.accept()).await.is_err(), "es gab einen Verbindungsversuch");
+        // Mit der Nummer wartet die Weiterleitung wie gewohnt auf Zugriffe
+        let ui = opened_with("123456789");
+        let (_sender, receiver) = mpsc::unbounded_channel::<Data>();
+        let running = timeout(500, start(&ui, free_port().into(), receiver)).await;
+        assert!(running.is_err());
+        assert!(ui.shown.read().unwrap().is_empty());
     }
 
     // NetFusion Remote: Kann das Gerät kein Mux, endet die Weiterleitung nach der Anmeldung mit einer

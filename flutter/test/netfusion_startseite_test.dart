@@ -51,6 +51,7 @@ void main() {
     'nf_unattended_tip',
     'nf_unattended_unknown_tip',
     'nf_installed_beside_tip',
+    'nf_screen_tip',
   ];
 
   for (final fenster in const [Size(800, 572), Size(400, 240)]) {
