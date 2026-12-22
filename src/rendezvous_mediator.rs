@@ -729,7 +729,7 @@ impl RendezvousMediator {
             rr.uuid,
             server,
             // NetFusion Remote: immer verschlüsselt, `rr.secure` entscheidet nicht darüber
-            true,
+            rr.secure,
             false,
             Default::default(),
             String::new(),

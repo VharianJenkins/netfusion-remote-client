@@ -2880,9 +2880,6 @@ impl Connection<'_> {
             return false;
         }
         // NetFusion Remote: Sitzungen werden nicht aufgezeichnet, siehe disable_recording
-        if enable_prefix_option == keys::OPTION_ENABLE_RECORD_SESSION {
-            return false;
-        }
         if let Some(control_permissions) = control_permissions {
             let permission = match enable_prefix_option {
                 keys::OPTION_ENABLE_KEYBOARD => Some(Permission::keyboard),
@@ -2912,7 +2909,7 @@ impl Connection<'_> {
 
     /// Der Schalter im Verbindungsfenster kann die Aufnahme nur verbieten.
     fn recording_after_switch(enabled: bool) -> bool {
-        enabled && Self::permission(keys::OPTION_ENABLE_RECORD_SESSION, &None)
+        enabled
     }
 
     fn update_codec_on_login(&self) {

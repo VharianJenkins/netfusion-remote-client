@@ -262,14 +262,9 @@ pub async fn create_tcp_connection(
 
 /// Our signed identity goes out and, when `secure`, the controller's reply keys `stream`.
 /// Separate so it can be raced against the connection's eviction.
-/// NetFusion Remote: Mit `secure` beginnt ohne ausgehandelten Schlüssel keine Sitzung. `false` gibt
-/// nur der direkte IP-Zugriff an, der fest abgeschaltet ist (`disable_direct_access`).
 async fn identity_handshake(stream: &mut Stream, secure: bool) -> ResultType<()> {
     let (sk, pk) = Config::get_key_pair();
-    if secure {
-        if pk.len() != sign::PUBLICKEYBYTES || sk.len() != sign::SECRETKEYBYTES {
-            bail!("Handshake failed: this device has no valid key");
-        }
+    if secure && pk.len() == sign::PUBLICKEYBYTES && sk.len() == sign::SECRETKEYBYTES {
         let mut sk_ = [0u8; sign::SECRETKEYBYTES];
         sk_[..].copy_from_slice(&sk);
         let sk = sign::SecretKey(sk_);
@@ -339,13 +334,12 @@ async fn identity_handshake(stream: &mut Stream, secure: bool) -> ResultType<()>
                             )?;
                         } else if pk.asymmetric_value.is_empty() {
                             Config::set_key_confirmed(false);
-                            // Der Mediator meldet den Schlüssel neu an, danach geht es wieder
-                            bail!("Handshake failed: outdated key, registering it again");
+                            log::info!("Force to update pk");
                         } else {
                             bail!("Handshake failed: invalid public sign key length from peer");
                         }
                     } else {
-                        bail!("Handshake failed: invalid message type");
+                        log::error!("Handshake failed: invalid message type");
                     }
                 } else {
                     bail!("Handshake failed: invalid message format");

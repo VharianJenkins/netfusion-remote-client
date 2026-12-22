@@ -66,6 +66,9 @@ class _Binding extends Fake implements RustdeskImpl {
   Future<String> mainGetTemporaryPassword({dynamic hint}) async => '';
 
   @override
+  String mainSupportedPrivacyModeImpls({dynamic hint}) => '[]';
+
+  @override
   String mainGetBuildinOption({required String key, dynamic hint}) => '';
 
   @override
