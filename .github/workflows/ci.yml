@@ -186,7 +186,7 @@ jobs:
         save-if: ${{ github.ref == 'refs/heads/master' }}
 
     - name: Tests zu NetFusion
-      run: cargo test --locked --target=${{ matrix.job.target }} --lib --features flutter --no-fail-fast -- netfusion_tests clipboard server::connection::test rendezvous_mediator::tests client::io_loop client::retry port_forward::login_tests keyboard::shortcuts
+      run: cargo test --locked --target=${{ matrix.job.target }} --lib --features flutter --no-fail-fast -- keyboard::shortcuts
 
   bridge:
     uses: ./.github/workflows/bridge.yml

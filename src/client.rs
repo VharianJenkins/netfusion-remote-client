@@ -3010,7 +3010,7 @@ impl LoginConfigHandler {
         self.selected_windows_session_id = None;
         self.shared_password = shared_password;
         self.record_state = false;
-        self.record_permission = !crate::common::recording_disabled();
+        self.record_permission = true;
 
         // `std::env::remove_var("IS_TERMINAL_ADMIN");` is called in `session_add_sync()` - `flutter_ffi.rs`.
         let is_terminal_admin = conn_type == ConnType::TERMINAL
@@ -5070,19 +5070,25 @@ pub enum Data {
     TakeScreenshot((i32, String)),
 }
 
-/// NetFusion Remote: Ohne ausgehandelten Schlüssel beginnt keine Sitzung, auch nicht auf Nachfrage.
-/// Der Titel „Error“ statt „Connection Error“ verhindert das automatische Wiederverbinden.
-pub fn refuse_unencrypted(interface: &impl Interface, is_secured: bool) -> bool {
-    if is_secured {
-        return false;
+pub async fn confirm_insecure_connection(
+    interface: &impl Interface,
+    receiver: &mut UnboundedReceiver<Data>,
+) -> bool {
+    interface.msgbox(
+        "insecure-connection-nocancel-hasclose",
+        "Insecure Connection",
+        "conn-e2ee-unavailable-tip",
+        "",
+    );
+    while let Some(data) = receiver.recv().await {
+        match data {
+            Data::ContinueInsecureConnection => return true,
+            Data::RejectInsecureConnection => return false,
+            Data::Close => return false,
+            _ => {}
+        }
     }
-    log::warn!("Refused a connection without a negotiated key");
-    interface.on_error(if crate::common::is_direct_ip_access(&interface.get_id()) {
-        "nf_direct_access_tip"
-    } else {
-        "nf_key_renewal_tip"
-    });
-    true
+    false
 }
 
 /// Keycode for key events.

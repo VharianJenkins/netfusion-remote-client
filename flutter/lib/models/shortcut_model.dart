@@ -223,16 +223,14 @@ class ShortcutModel {
     final desktopLayout = isDesktop || isWeb;
     return ShortcutPlatformCapabilities(
       includeFullscreenShortcut: desktopLayout,
-      includeScreenshotShortcut: isDesktop &&
-          bind.mainGetBuildinOption(key: kOptionHideToolbarScreenshot) != 'Y',
+      includeScreenshotShortcut: isDesktop,
       includeRelativeMouseModeShortcut:
           isDesktop && !(isLinux && bind.mainCurrentIsWayland()),
       includeTabShortcuts: isDesktop,
       includeToolbarShortcut: desktopLayout,
       includeCloseTabShortcut: isDesktop,
       includeSwitchSidesShortcut: isDesktop,
-      includeRecordingShortcut:
-          !isWeb && !isIOS && !isOptionFixed(kOptionEnableRecordSession),
+      includeRecordingShortcut: !isWeb && !isIOS,
       includeResetCanvasShortcut: isMobile,
       includePinToolbarShortcut: desktopLayout,
       includeViewModeShortcut: true,

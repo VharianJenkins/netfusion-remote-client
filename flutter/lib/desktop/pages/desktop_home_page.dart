@@ -16,7 +16,6 @@ import 'package:flutter_hbb/desktop/widgets/update_progress.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/server_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
-import 'package:flutter_hbb/netfusion/nf_startseite.dart';
 import 'package:flutter_hbb/netfusion/nf_zugang.dart';
 import 'package:flutter_hbb/utils/multi_window_manager.dart';
 import 'package:flutter_hbb/utils/platform_channel.dart';
@@ -131,14 +130,21 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     return ChangeNotifierProvider.value(
       value: gFFI.serverModel,
       child: Container(
-        width: isIncomingOnly ? 280.0 : nfSpaltenBreite,
+        width: isIncomingOnly ? 280.0 : 200.0,
         color: Theme.of(context).colorScheme.background,
         child: Stack(
           children: [
-            NfStartspalte(
-              controller: _leftPaneScrollController,
-              inhaltKey: _childKey,
-              children: children,
+            Column(
+              children: [
+                SingleChildScrollView(
+                  controller: _leftPaneScrollController,
+                  child: Column(
+                    key: _childKey,
+                    children: children,
+                  ),
+                ),
+                Expanded(child: Container())
+              ],
             ),
             if (isOutgoingOnly)
               Positioned(
@@ -390,7 +396,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   buildTip(BuildContext context) {
     final isOutgoingOnly = bind.isOutgoingOnly();
     return Padding(
-      padding: nfHinweisRand,
+      padding:
+          const EdgeInsets.only(left: 20.0, right: 16, top: 16.0, bottom: 5),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.start,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -424,8 +431,11 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                     verificationMethod: model.verificationMethod,
                     kennwort: model.permanentPasswordState,
                   );
-                  return NfHinweistext(
-                      hinweis == null ? '' : translate(hinweis));
+                  return Text(
+                    hinweis == null ? '' : translate(hinweis),
+                    overflow: TextOverflow.clip,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  );
                 },
               ),
             ),
