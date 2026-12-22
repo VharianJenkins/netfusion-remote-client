@@ -12,9 +12,20 @@ permissions:
   contents: write
 
 jobs:
+  nur-master:
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Nur von master veröffentlichen
+        if: github.ref != 'refs/heads/master'
+        run: |
+          echo "::error::Dieser Workflow veröffentlicht und läuft nur auf master. Zum Testen netfusion-testbau.yml nehmen."
+          exit 1
+
+  # Ohne Secrets: Windows wird nicht signiert, der Android-Schlüssel hat hier nichts zu suchen.
   build:
+    needs: nur-master
     uses: ./.github/workflows/flutter-build.yml
-    secrets: inherit
     with:
       upload-artifact: true
       upload-tag: "netfusion-latest"
