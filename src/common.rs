@@ -2598,7 +2598,7 @@ fn is_same_file(a: &std::path::Path, b: &std::path::Path) -> bool {
 /// Dauerhafter Zugriff (installierte Version): Ohne Klick gilt nur das feste Kennwort.
 /// Fest vorgegeben, damit gespeicherte Einstellungen nichts anderes erlauben.
 #[cfg(any(windows, test))]
-fn apply_netfusion_windows_role(installed: bool) {
+pub(crate) fn apply_netfusion_windows_role(installed: bool) {
     let (key, value) = if installed {
         (keys::OPTION_VERIFICATION_METHOD, "use-permanent-password")
     } else {
