@@ -5070,25 +5070,19 @@ pub enum Data {
     TakeScreenshot((i32, String)),
 }
 
-pub async fn confirm_insecure_connection(
-    interface: &impl Interface,
-    receiver: &mut UnboundedReceiver<Data>,
-) -> bool {
-    interface.msgbox(
-        "insecure-connection-nocancel-hasclose",
-        "Insecure Connection",
-        "conn-e2ee-unavailable-tip",
-        "",
-    );
-    while let Some(data) = receiver.recv().await {
-        match data {
-            Data::ContinueInsecureConnection => return true,
-            Data::RejectInsecureConnection => return false,
-            Data::Close => return false,
-            _ => {}
-        }
+/// NetFusion Remote: Ohne ausgehandelten Schlüssel beginnt keine Sitzung, auch nicht auf Nachfrage.
+/// Der Titel „Error“ statt „Connection Error“ verhindert das automatische Wiederverbinden.
+pub fn refuse_unencrypted(interface: &impl Interface, is_secured: bool) -> bool {
+    if is_secured {
+        return false;
     }
-    false
+    log::warn!("Refused a connection without a negotiated key");
+    interface.on_error(if crate::common::is_direct_ip_access(&interface.get_id()) {
+        "nf_direct_access_tip"
+    } else {
+        "nf_key_renewal_tip"
+    });
+    true
 }
 
 /// Keycode for key events.

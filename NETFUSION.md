@@ -38,6 +38,12 @@ der **AGPL-3.0**; der vollständige Quellcode aller Änderungen liegt in diesem 
 - Sitzungen beginnen nur mit ausgehandeltem Schlüssel (`identity_handshake` in `src/server.rs`), auch über das
   Relay. Passt der beim Server hinterlegte Schlüssel nicht mehr, wird die Verbindung beendet und das Gerät
   meldet seinen Schlüssel von selbst neu an. Der nächste Versuch nach etwa 15 Sekunden gelingt dann.
+  - Der Techniker bekommt dazu eine Meldung und keine Nachfrage „Trotzdem fortfahren?“
+    (`refuse_unencrypted` in `src/client.rs`). Das gilt auch gegenüber älteren Geräten und für die
+    Portweiterleitung. Von selbst verbindet sich das Programm danach nicht neu.
+  - Kommt die Meldung immer wieder, passt meist die Version oder der Serverschlüssel nicht: NetFusion Remote
+    auf beiden Seiten aktualisieren.
+  - Direkte Verbindungen des Technikers zu einer IP-Adresse sind nicht verschlüsselt und deshalb gesperrt.
 - Keine Aufzeichnung: Die Aufnahme ist unter Windows und in beiden Android-Apps fest abgeschaltet
   (`disable_recording` in `src/common.rs`), auch die automatische. Weder der Server noch der Schalter im
   Verbindungsfenster schalten sie ein (`permission` in `src/server/connection.rs`). Auch der Techniker kann
@@ -153,7 +159,7 @@ Einmal im Monat und nach jeder Version von RustDesk. Zuletzt geprüft am 21.12.2
    - `EnableOthers` bleibt aus: `create_cliprdr_context(true, false, …)` in
      `libs/clipboard/src/context_send.rs`, das zweite Argument ist `false`
    - keine Sitzung ohne ausgehandelten Schlüssel (`identity_handshake` in `src/server.rs`,
-     `handle_request_relay` in `src/rendezvous_mediator.rs`)
+     `handle_request_relay` in `src/rendezvous_mediator.rs`, `refuse_unencrypted` in `src/client.rs`)
    - keine Aufzeichnung (`disable_recording` und `recording_disabled` in `src/common.rs`, `permission` und
      `recording_after_switch` in `src/server/connection.rs`, `update_record_state` in `src/client/io_loop.rs`)
    - Löschen entzogener Schlüssel (`nfOhneEntzogene` in `flutter/lib/netfusion/nf_api.dart`)
@@ -168,9 +174,11 @@ Vor dem Merge müssen auf dem Branch grün sein:
   `verbindungsfenster_laesst_sich_nicht_verstecken`, `direkter_ip_zugriff_bleibt_aus`,
   `freigabemodus_kennwort_wirkt_wie_beides`, `nur_bekannte_sonderformate_werden_angenommen`,
   `nur_passend_bemasste_bilder_werden_angenommen`, `sitzung_nur_mit_ausgehandeltem_schluessel`,
-  `relay_verlangt_immer_verschluesselung` und `aufzeichnung_bleibt_aus`
+  `relay_verlangt_immer_verschluesselung`, `aufzeichnung_bleibt_aus`, `ohne_schluessel_nur_eine_meldung` und
+  `portweiterleitung_nur_mit_ausgehandeltem_schluessel`
 - `netfusion-testbau.yml`: Tests und Bau unter Windows, darunter `bilder_der_zwischenablage_werden_geprueft`.
-  Nur dort läuft auch `techniker_nimmt_nicht_auf`
+  Nur dort laufen auch
+  `techniker_nimmt_nicht_auf` und `techniker_beginnt_keine_sitzung_ohne_schluessel`
 - `netfusion-android.yml`: alle Flutter-Tests, darunter `netfusion_test.dart`, und beide Apps
 
 Danach mit dem neuen Bau die Verbindungstests von Assistent, Konsole und Apps wiederholen. Erst

@@ -2641,8 +2641,8 @@ pub fn recording_disabled() -> bool {
         .map_or(false, |v| v == "N")
 }
 
-/// Eingehende Verbindungen kommen nur über den eigenen Server. Ausgehende
-/// Verbindungen des Technikers sind davon nicht betroffen.
+/// Eingehende Verbindungen kommen nur über den eigenen Server. Direkte Verbindungen des Technikers
+/// zu einer IP-Adresse beendet `refuse_unencrypted` in src/client.rs.
 #[cfg(any(windows, target_os = "android", test))]
 fn disable_direct_access() {
     config::OVERWRITE_SETTINGS

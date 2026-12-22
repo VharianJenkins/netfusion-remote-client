@@ -240,10 +240,7 @@ impl<T: InvokeUiSession> Remote<T> {
                 };
                 self.handler
                     .set_connection_type(is_secured, direct, stream_type); // flutter -> connection_ready
-                if !is_secured
-                    && !crate::common::is_direct_ip_access(&self.handler.get_id())
-                    && !client::confirm_insecure_connection(&self.handler, &mut self.receiver).await
-                {
+                if client::refuse_unencrypted(&self.handler, is_secured) {
                     self.send_close_reason(&mut peer, "").await;
                     if kcp.is_some() {
                         tokio::time::sleep(KCP_CLOSE_REASON_FLUSH_DELAY).await;
@@ -3279,6 +3276,37 @@ mod tests {
             arrives(&mut far).await,
             "a clipboard after the login was held back"
         );
+    }
+
+    // NetFusion Remote: Ohne ausgehandelten Schlüssel endet der Aufbau vor der Anmeldung.
+    #[tokio::test]
+    async fn techniker_beginnt_keine_sitzung_ohne_schluessel() {
+        let listener = hbb_common::tcp::new_listener("127.0.0.1:0", false)
+            .await
+            .unwrap();
+        let id = listener.local_addr().unwrap().to_string();
+        let (sender, receiver) = mpsc::unbounded_channel::<Data>();
+        let mut remote = Remote::new(Session::<FlutterHandler>::default(), receiver, sender);
+        remote.handler.lc.write().unwrap().id = id;
+        let device = async {
+            let (accepted, addr) = listener.accept().await.unwrap();
+            let mut far = Stream::Tcp(hbb_common::tcp::FramedStream::from(accepted, addr));
+            let mut hash = Message::new();
+            hash.set_hash(Hash::default());
+            far.send(&hash).await.unwrap();
+            let mut logins = 0;
+            while let Some(Ok(bytes)) = far.next().await {
+                let message = Message::parse_from_bytes(&bytes).unwrap();
+                logins += matches!(message.union, Some(message::Union::LoginRequest(_))) as i32;
+            }
+            logins
+        };
+        let round = async {
+            remote.io_loop("", "", 0).await;
+            drop(remote);
+        };
+        let done = hbb_common::timeout(5000, async { tokio::join!(device, round).0 }).await;
+        assert_eq!(done.ok(), Some(0));
     }
 
     // NetFusion Remote: Der Techniker nimmt nicht auf, auch wenn ein älteres Gerät es erlaubt.
