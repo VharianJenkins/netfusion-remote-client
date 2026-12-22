@@ -460,7 +460,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       return buildInstallCard("", "install_daemon_tip", "Install", () async {
         await rustDeskWinManager.closeAllSubWindows();
         await start_service(true);
-      });
+      }, note: 'nf_unattended_unknown_tip');
     }
     if (!bind.isCustomClient() &&
         updateUrl.isNotEmpty &&
@@ -618,6 +618,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   Widget buildInstallCard(String title, String content, String btnText,
       GestureTapCallback onPressed,
       {double marginTop = 20.0,
+      String? note,
       String? help,
       String? link,
       bool? closeButton,
@@ -680,6 +681,15 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                                 height: 1.5,
                                 color: Colors.white,
                                 fontWeight: FontWeight.normal,
+                                fontSize: 13),
+                          ).marginOnly(bottom: note == null ? 20 : 8),
+                        if (note != null)
+                          Text(
+                            translate(note),
+                            style: TextStyle(
+                                height: 1.5,
+                                color: Colors.white,
+                                fontWeight: FontWeight.w600,
                                 fontSize: 13),
                           ).marginOnly(bottom: 20)
                       ] +

@@ -12,6 +12,13 @@ import 'package:path/path.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 import 'package:window_manager/window_manager.dart';
 
+const _lizenzUrl =
+    'https://github.com/VharianJenkins/netfusion-remote-client/blob/master/LICENCE';
+
+/// Inhalt der Seite ohne Fensterrahmen
+@visibleForTesting
+Widget installPageBodyForTesting() => const _InstallPageBody();
+
 class InstallPage extends StatefulWidget {
   const InstallPage({Key? key}) : super(key: key);
 
@@ -232,10 +239,9 @@ class _InstallPageBodyState extends State<_InstallPageBody>
                               .marginOnly(bottom: em),
                           InkWell(
                             hoverColor: Colors.transparent,
-                            onTap: () => launchUrlString(
-                                'https://rustdesk.com/privacy.html'),
+                            onTap: () => launchUrlString(_lizenzUrl),
                             child: Tooltip(
-                              message: 'https://rustdesk.com/privacy.html',
+                              message: _lizenzUrl,
                               child: Row(children: [
                                 Icon(Icons.launch_outlined, size: 16)
                                     .marginOnly(right: 5),
@@ -251,6 +257,20 @@ class _InstallPageBodyState extends State<_InstallPageBody>
                       )
                     ],
                   )).marginSymmetric(vertical: 2 * em),
+              if (!bind.isOutgoingOnly())
+                Row(
+                  children: [
+                    Icon(Icons.warning_amber_rounded,
+                            size: 32, color: Colors.orange.shade700)
+                        .marginOnly(left: 13, right: 16),
+                    Expanded(
+                      child: Text(
+                        translate('nf_install_tip'),
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
+                ).marginOnly(bottom: 1.5 * em),
               Row(
                 children: [
                   Expanded(

@@ -300,6 +300,6 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("nf_unattended_tip", "Permanent access is set up on this PC. NetFusion Systems can connect without your confirmation."),
         ("nf_unattended_unknown_tip", "If permanent access is set up, NetFusion Systems can connect without your confirmation."),
         ("nf_installed_beside_tip", "NetFusion Remote is installed on this PC. If permanent access is set up, NetFusion Systems can connect without your confirmation."),
-        ("nf_install_tip", "Installing sets up this PC for permanent access. It is not needed for a one-time session."),
+        ("nf_install_tip", "Installing prepares this PC for permanent access. Once it is set up, NetFusion Systems can connect without your confirmation. Installing is not needed for a one-time session."),
     ].iter().cloned().collect();
 }

@@ -483,11 +483,11 @@ mod test {
         for (lang, _) in super::LANGS {
             let text = super::translate_locale("nf_install_tip".to_owned(), lang);
             let expected = if *lang == "de" {
-                "dauerhaften Zugriff"
+                ["dauerhaften Zugriff", "ohne Ihre Bestätigung"]
             } else {
-                "permanent access"
+                ["permanent access", "without your confirmation"]
             };
-            assert!(text.contains(expected), "{lang}: {text}");
+            assert!(expected.iter().all(|x| text.contains(x)), "{lang}: {text}");
         }
     }
 
