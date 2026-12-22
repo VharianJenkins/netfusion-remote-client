@@ -7732,8 +7732,6 @@ mod test {
 
     // NetFusion Remote: Auch eine selbst angeforderte Antwort auf „Seiten wechseln“ verbindet nie
     // ohne Klick, und die Gegenseite erfährt es, statt zu warten.
-    #[cfg(feature = "flutter")]
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     #[tokio::test]
     async fn seitenwechsel_wird_immer_abgelehnt() {
         let _serial = UNAUTHORIZED_TESTS.lock().unwrap_or_else(|e| e.into_inner());
@@ -7745,6 +7743,8 @@ mod test {
         });
         let id = uuid::Uuid::new_v4().to_string();
         let uuid = uuid::Uuid::new_v4();
+        #[cfg(feature = "flutter")]
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
         insert_switch_sides_uuid(id.clone(), uuid);
         let response = msg(|m| {
             m.set_switch_sides_response(SwitchSidesResponse {
