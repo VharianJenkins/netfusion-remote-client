@@ -439,14 +439,12 @@ mod tunnel {
     enum TunnelState {
         Unset,
         Muxed(Arc<TunnelHandle>),
-        Legacy,
         Failed,
     }
 
     pub enum Claim {
         Claimed,
         Muxed(Arc<TunnelHandle>),
-        Legacy,
     }
 
     /// One per listener. The accept loop owns it and reads it between
@@ -470,7 +468,6 @@ mod tunnel {
             match &*self.state.borrow() {
                 TunnelState::Unset | TunnelState::Failed => Claim::Claimed,
                 TunnelState::Muxed(h) => Claim::Muxed(h.clone()),
-                TunnelState::Legacy => Claim::Legacy,
             }
         }
 
@@ -501,10 +498,6 @@ mod tunnel {
                 self.lifetime.subscribe(),
             ));
             handle
-        }
-
-        pub fn set_legacy(&self) {
-            self.state.send_replace(TunnelState::Legacy);
         }
 
         pub fn set_failed(&self) {

@@ -162,6 +162,14 @@ impl<T: InvokeUiSession> Remote<T> {
     }
 
     pub async fn io_loop(&mut self, key: &str, token: &str, round: u32) {
+        if client::refuse_direct_address(&self.handler) {
+            self.handle_disconnected(round);
+            return;
+        }
+        self.connect_and_run(key, token, round).await
+    }
+
+    async fn connect_and_run(&mut self, key: &str, token: &str, round: u32) {
         // A reconnect reuses the session, and desktop hosts announce keyboard permission only
         // when it is off: a revoke from the previous connection must not outlive it.
         *self.handler.server_keyboard_enabled.write().unwrap() = true;
@@ -3306,11 +3314,29 @@ mod tests {
             logins
         };
         let round = async {
-            remote.io_loop("", "", 0).await;
+            // io_loop lehnt Adressen vorher ab, hier geht es um die Prüfung danach
+            remote.connect_and_run("", "", 0).await;
             drop(remote);
         };
         let done = hbb_common::timeout(5000, async { tokio::join!(device, round).0 }).await;
         assert_eq!(done.ok(), Some(0));
+    }
+
+    // NetFusion Remote: Zu einer IP-Adresse wird gar nicht erst verbunden.
+    #[tokio::test]
+    async fn techniker_verbindet_sich_nicht_mit_ip_adresse() {
+        let listener = hbb_common::tcp::new_listener("127.0.0.1:0", false)
+            .await
+            .unwrap();
+        let id = listener.local_addr().unwrap().to_string();
+        let (sender, receiver) = mpsc::unbounded_channel::<Data>();
+        let mut remote = Remote::new(Session::<FlutterHandler>::default(), receiver, sender);
+        remote.handler.lc.write().unwrap().id = id;
+        let round = hbb_common::timeout(5000, remote.io_loop("", "", 0));
+        let (round, accepted) =
+            tokio::join!(round, hbb_common::timeout(1000, listener.accept()));
+        assert!(round.is_ok());
+        assert!(accepted.is_err(), "es gab einen Verbindungsversuch");
     }
 
     // NetFusion Remote: Der Techniker nimmt nicht auf, auch wenn ein älteres Gerät es erlaubt.

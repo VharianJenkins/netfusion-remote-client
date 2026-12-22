@@ -2841,13 +2841,8 @@ pub struct LoginConfigHandler {
     config: PeerConfig,
     pub port_forward: (String, i32),
     /// This login's `multiplex`, filled with `port_forward` under the turn
-    /// lock. `port_forward_mux` says whether a mapping probes for the tunnel;
-    /// one the probe latched to the raw pipe logs in without asking, so an
-    /// upgraded peer keeps giving it the raw pipe.
+    /// lock.
     pub(crate) port_forward_multiplex: bool,
-    /// Set once per window, before its mappings start: every accept's claim
-    /// reads it.
-    pub(crate) port_forward_mux: bool,
     /// Held by a port-forward mapping from filling `port_forward` and `hash`
     /// until its login is built from them; a window's mappings log in
     /// concurrently.
@@ -5083,6 +5078,16 @@ pub fn refuse_unencrypted(interface: &impl Interface, is_secured: bool) -> bool 
         "nf_key_renewal_tip"
     });
     true
+}
+
+/// NetFusion Remote: Eine IP-Adresse wird schon vor dem Verbindungsaufbau abgelehnt. Bei
+/// geschlossenem Port käme sonst nur ein allgemeiner Fehler, und das Programm versuchte es erneut.
+pub fn refuse_direct_address(interface: &impl Interface) -> bool {
+    let refused = crate::common::is_direct_ip_access(&interface.get_id());
+    if refused {
+        interface.on_error("nf_direct_access_tip");
+    }
+    refused
 }
 
 /// Keycode for key events.

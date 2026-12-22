@@ -848,5 +848,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("nf_key_renewal_tip", ""),
         ("nf_direct_access_tip", ""),
         ("nf_id_input_tip", ""),
+        ("nf_port_forward_update_tip", ""),
+        ("Diese Portweiterleitung wird nicht mehr unterstützt. Bitte NetFusion Remote auf diesem PC aktualisieren.", ""),
     ].iter().cloned().collect();
 }

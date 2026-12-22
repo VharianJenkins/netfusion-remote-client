@@ -848,5 +848,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("nf_key_renewal_tip", "Der Schlüssel des Geräts wird gerade erneuert. Bitte in etwa 15 Sekunden erneut verbinden.\nBleibt der Fehler, bitte NetFusion Remote auf beiden Seiten aktualisieren."),
         ("nf_direct_access_tip", "Direkte Verbindungen über eine IP-Adresse sind nicht verschlüsselt und deshalb gesperrt. Bitte die Nummer des Geräts verwenden."),
         ("nf_id_input_tip", "Geben Sie die Nummer des Geräts ein."),
+        ("nf_port_forward_update_tip", "Die Portweiterleitung braucht auf dem Gerät eine neuere Version. Bitte NetFusion Remote dort aktualisieren."),
+        ("Diese Portweiterleitung wird nicht mehr unterstützt. Bitte NetFusion Remote auf diesem PC aktualisieren.", "Diese Portweiterleitung wird nicht mehr unterstützt. Bitte NetFusion Remote auf diesem PC aktualisieren."),
     ].iter().cloned().collect();
 }

@@ -5,7 +5,7 @@ use crate::port_forward_mux::{Claim, Tunnel, CHANNEL_WINDOW};
 use hbb_common::{
     allow_err, bail,
     config::READ_TIMEOUT,
-    futures::{SinkExt, StreamExt},
+    futures::StreamExt,
     log,
     protobuf::Message as _,
     rendezvous_proto::ConnType,
@@ -96,48 +96,21 @@ pub async fn listen(
         tokio::select! {
             Ok((forward, addr)) = listener.accept() => {
                 log::info!("new connection from {:?}", addr);
-                // A multiplexed window takes the connection on the mapping's
-                // tunnel, or probes for one on its first accept. Everything
-                // else, the setting off or a peer without the feature, is the
-                // raw pipe below, as it always was.
-                let claim = if lc.read().unwrap().port_forward_mux { tunnel.claim() } else { Claim::Legacy };
-                match claim {
+                if refuse_direct_address(&interface) {
+                    continue;
+                }
+                // NetFusion Remote: Portweiterleitung nur mit Mux
+                match tunnel.claim() {
                     Claim::Muxed(handle) => {
                         if let Err(e) = handle.open(&remote_host, remote_port, forward, Vec::new()) {
                             log::debug!("cannot open channel for {:?}: {}", addr, e);
                         }
-                        continue;
                     }
                     Claim::Claimed => {
                         if establish_tunnel(&tunnel, &id, &password, &mut ui_receiver, &interface, forward, addr, key, token, is_rdp, &remote_host, remote_port).await {
                             break;
                         }
-                        continue;
                     }
-                    Claim::Legacy => {}
-                }
-                let id = id.clone();
-                let password = password.clone();
-                let mut forward = Framed::new(forward, BytesCodec::new());
-                let mut close_port_forward = false;
-                match connect_and_login(&id, &password, &mut ui_receiver, interface.clone(), &mut forward, key, token, is_rdp, &mut close_port_forward, &remote_host, remote_port).await {
-                    Ok(Some((stream, kcp))) => {
-                        let interface = interface.clone();
-                        tokio::spawn(async move {
-                            let _kcp = kcp;
-                            if let Err(err) = run_forward(forward, stream).await {
-                                interface.msgbox("error", "Error", &err.to_string(), "");
-                            }
-                            log::info!("connection from {:?} closed", addr);
-                       });
-                    }
-                    _ if close_port_forward => {
-                        break;
-                    }
-                    Err(err) => {
-                        interface.on_establish_connection_error(err.to_string());
-                    }
-                    _ => {}
                 }
             }
             d = ui_receiver.recv() => {
@@ -156,120 +129,6 @@ pub async fn listen(
     }
     Ok(())
 }
-
-async fn connect_and_login(
-    id: &str,
-    password: &str,
-    ui_receiver: &mut mpsc::UnboundedReceiver<Data>,
-    interface: impl Interface,
-    forward: &mut Framed<TcpStream, BytesCodec>,
-    key: &str,
-    token: &str,
-    is_rdp: bool,
-    close_port_forward: &mut bool,
-    remote_host: &str,
-    remote_port: i32,
-) -> ResultType<Option<(Stream, Option<crate::kcp_stream::KcpStream>)>> {
-    let conn_type = if is_rdp {
-        ConnType::RDP
-    } else {
-        ConnType::PORT_FORWARD
-    };
-    let ((mut stream, direct, pk, kcp, _stream_type), (feedback, rendezvous_server)) =
-        Client::start(id, key, token, conn_type, interface.clone()).await?;
-    let mut trust = crate::trusted_devices::client::Session::new(
-        &interface.get_lch().read().unwrap(), stream.is_secured(), pk.as_deref())?;
-    interface.update_direct(Some(direct));
-    // Die Weiterleitung bleibt offen, der nächste Zugriff versucht es neu.
-    if refuse_unencrypted(&interface, stream.is_secured()) {
-        return Ok(None);
-    }
-    let mut buffer = Vec::new();
-    let mut received = false;
-    let mut challenge = None;
-    let mut pending_login = None;
-
-    let _keep_it = hc_connection(feedback, rendezvous_server, token).await;
-
-    loop {
-        tokio::select! {
-            res = timeout(READ_TIMEOUT, stream.next()) => match res {
-                Err(_) => {
-                    bail!("Timeout");
-                }
-                Ok(Some(Ok(bytes))) => {
-                    if !received {
-                        received = true;
-                        interface.update_received(true);
-                    }
-                    let msg_in = Message::parse_from_bytes(&bytes)?;
-                    match msg_in.union {
-                        Some(message::Union::Hash(hash)) => {
-                            challenge = Some(hash.clone());
-                            if !hash_arrived(&interface, password, hash, pending_login.take(), remote_host, remote_port, false, &mut trust, &mut stream).await {
-                                return Ok(None);
-                            }
-                        }
-                        Some(message::Union::LoginResponse(lr)) => match trust.respond(lr, &interface).await.union {
-                            Some(login_response::Union::Error(err)) => {
-                                if !interface.handle_login_error(&err) {
-                                    return Ok(None);
-                                }
-                            }
-                            Some(login_response::Union::PeerInfo(pi)) => {
-                                interface.handle_peer_info(pi);
-                                break;
-                            }
-                            _ => {}
-                        }
-                        Some(message::Union::TestDelay(t)) => {
-                            interface.handle_test_delay(t, &mut stream).await;
-                        }
-                        _ => {}
-                    }
-                }
-                Ok(Some(Err(err))) => {
-                    bail!("Connection closed: {}", err);
-                }
-                _ => {
-                    bail!("Reset by the peer");
-                }
-            },
-            d = ui_receiver.recv() => {
-                match d {
-                    Some(Data::Login(login)) => match &challenge {
-                        Some(hash) => login_from_ui(&interface, hash, login, remote_host, remote_port, false, &mut trust, &mut stream).await,
-                        None => pending_login = Some(login),
-                    },
-                    // The Close is the listener's, which never sees it once the login has
-                    // taken it: end the login and have the listener stop.
-                    Some(Data::Close) => {
-                        *close_port_forward = true;
-                        return Ok(None);
-                    }
-                    Some(Data::Message(msg)) => {
-                        let msg = trust.outgoing(msg);
-                        allow_err!(stream.send(&msg).await);
-                    }
-                    _ => {}
-                }
-            },
-            res = forward.next() => {
-                if let Some(Ok(bytes)) = res {
-                    buffer.extend(bytes);
-                } else {
-                    return Ok(None);
-                }
-            },
-        }
-    }
-    stream.set_raw();
-    if !buffer.is_empty() {
-        allow_err!(stream.send_bytes(buffer.into()).await);
-    }
-    Ok(Some((stream, kcp)))
-}
-
 
 /// A mapping's login is built from the window's shared handler:
 /// `create_login_msg` reads `port_forward` and `port_forward_multiplex`,
@@ -348,13 +207,10 @@ async fn login_from_ui(
         .await;
 }
 
-/// The first accept of a multiplexed mapping. It logs in asking for the
-/// tunnel, and the peer's answer fixes this listener's mode until it closes:
-/// a peer with the feature gets a tunnel every later accept joins, one
-/// without gets today's raw pipe for this connection and `Legacy` for the
-/// rest. Re-adding the mapping is how a user picks up an upgraded peer;
-/// nothing switches modes underneath live connections. Returns `true` when
-/// the listener should stop.
+/// The first accept of a mapping. It logs in asking for the tunnel every
+/// later accept joins. NetFusion Remote: A peer without the feature is
+/// refused, the next accept tries again. Returns `true` when the listener
+/// should stop.
 async fn establish_tunnel(
     tunnel: &Tunnel,
     id: &str,
@@ -372,21 +228,13 @@ async fn establish_tunnel(
     let mut forward = Framed::new(forward, BytesCodec::new());
     let mut close_port_forward = false;
     match connect_and_login_mux(id, password, ui_receiver, interface.clone(), &mut forward, key, token, is_rdp, &mut close_port_forward, remote_host, remote_port).await {
-        Ok(Some(outcome)) if outcome.mux => {
+        Ok(Some(outcome)) => {
             let handle = tunnel.set_muxed(outcome.stream, outcome.kcp, interface.clone());
             if !outcome.local_eof {
                 let (socket, prebuf) = take_socket(forward, outcome.prebuf);
                 if let Err(e) = handle.open(remote_host, remote_port, socket, prebuf) {
                     log::debug!("cannot open channel for {:?}: {}", addr, e);
                 }
-            }
-        }
-        Ok(Some(outcome)) => {
-            tunnel.set_legacy();
-            if outcome.local_eof {
-                log::debug!("legacy peer and local {:?} already gone", addr);
-            } else {
-                run_legacy(outcome, forward, addr, interface.clone());
             }
         }
         _ if close_port_forward => {
@@ -402,12 +250,9 @@ async fn establish_tunnel(
     false
 }
 
-/// `connect_and_login` for a mapping that wants the tunnel: the pre-read
-/// stops at one window rather than growing without bound, and a local EOF
-/// no longer ends the login, since the tunnel may still be wanted. It
-/// reports what the peer answered rather than a raw stream, because the
-/// caller's next step depends on it. The login itself is the raw pipe's,
-/// told to ask for the tunnel.
+/// Connects and logs in for the tunnel: the pre-read stops at one window
+/// rather than growing without bound, and a local EOF does not end the
+/// login, since the tunnel may still be wanted.
 async fn connect_and_login_mux(
     id: &str,
     password: &str,
@@ -426,23 +271,36 @@ async fn connect_and_login_mux(
     } else {
         ConnType::PORT_FORWARD
     };
-    let ((mut stream, direct, pk, kcp, _stream_type), (feedback, rendezvous_server)) =
+    let ((stream, direct, pk, kcp, _stream_type), (feedback, rendezvous_server)) =
         Client::start(id, key, token, conn_type, interface.clone()).await?;
-    let mut trust = crate::trusted_devices::client::Session::new(
+    let trust = crate::trusted_devices::client::Session::new(
         &interface.get_lch().read().unwrap(), stream.is_secured(), pk.as_deref())?;
     interface.update_direct(Some(direct));
     // Die Weiterleitung bleibt offen, der nächste Zugriff versucht es neu.
     if refuse_unencrypted(&interface, stream.is_secured()) {
         return Ok(None);
     }
+    let _keep_it = hc_connection(feedback, rendezvous_server, token).await;
+    login_mux(stream, kcp, trust, password, ui_receiver, interface, forward, close_port_forward, remote_host, remote_port).await
+}
+
+async fn login_mux(
+    mut stream: Stream,
+    kcp: Option<crate::kcp_stream::KcpStream>,
+    mut trust: crate::trusted_devices::client::Session,
+    password: &str,
+    ui_receiver: &mut mpsc::UnboundedReceiver<Data>,
+    interface: impl Interface,
+    forward: &mut Framed<TcpStream, BytesCodec>,
+    close_port_forward: &mut bool,
+    remote_host: &str,
+    remote_port: i32,
+) -> ResultType<Option<LoginOutcome>> {
     let mut buffer = Vec::new();
     let mut local_eof = false;
-    let mux;
     let mut received = false;
     let mut challenge = None;
     let mut pending_login = None;
-
-    let _keep_it = hc_connection(feedback, rendezvous_server, token).await;
 
     loop {
         tokio::select! {
@@ -470,7 +328,10 @@ async fn connect_and_login_mux(
                                 }
                             }
                             Some(login_response::Union::PeerInfo(pi)) => {
-                                mux = peer_supports_mux(&pi);
+                                if !peer_supports_mux(&pi) {
+                                    interface.on_error("nf_port_forward_update_tip");
+                                    return Ok(None);
+                                }
                                 interface.handle_peer_info(pi);
                                 break;
                             }
@@ -523,40 +384,15 @@ async fn connect_and_login_mux(
     Ok(Some(LoginOutcome {
         stream,
         kcp,
-        mux,
         prebuf: buffer,
         local_eof,
     }))
-}
-
-/// Today's raw pipe, for peers without multiplexing.
-fn run_legacy(
-    outcome: LoginOutcome,
-    forward: Framed<TcpStream, BytesCodec>,
-    addr: std::net::SocketAddr,
-    interface: impl Interface,
-) {
-    let mut stream = outcome.stream;
-    let prebuf = outcome.prebuf;
-    let kcp = outcome.kcp;
-    tokio::spawn(async move {
-        let _kcp = kcp;
-        stream.set_raw();
-        if !prebuf.is_empty() {
-            allow_err!(stream.send_bytes(prebuf.into()).await);
-        }
-        if let Err(err) = run_forward(forward, stream).await {
-            interface.msgbox("error", "Error", &err.to_string(), "");
-        }
-        log::info!("connection from {:?} closed", addr);
-    });
 }
 
 struct LoginOutcome {
     stream: Stream,
     // Drives a KCP stream's UDP I/O; dropping it kills the stream.
     kcp: Option<crate::kcp_stream::KcpStream>,
-    mux: bool,
     prebuf: Vec<u8>,
     local_eof: bool,
 }
@@ -570,16 +406,6 @@ fn take_socket(forward: Framed<TcpStream, BytesCodec>, mut prebuf: Vec<u8>) -> (
     let parts = forward.into_parts();
     prebuf.extend_from_slice(&parts.read_buf);
     (parts.io, prebuf)
-}
-
-/// The controlling side's `enable-port-forward-mux`: on unless set to `N`.
-pub fn mux_enabled() -> bool {
-    use hbb_common::config::{option2bool, LocalConfig};
-    use base::config::keys;
-    option2bool(
-        keys::OPTION_ENABLE_PORT_FORWARD_MUX,
-        &LocalConfig::get_option(keys::OPTION_ENABLE_PORT_FORWARD_MUX),
-    )
 }
 
 /// The port-forward window's last step, called right before its io_loop
@@ -599,31 +425,6 @@ pub fn mux_enabled() -> bool {
 /// themselves instead would mean keeping all their handles.
 pub async fn wait_for_tunnel_close_reasons() {
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-}
-
-async fn run_forward(forward: Framed<TcpStream, BytesCodec>, stream: Stream) -> ResultType<()> {
-    log::info!("new port forwarding connection started");
-    let mut forward = forward;
-    let mut stream = stream;
-    loop {
-        tokio::select! {
-            res = forward.next() => {
-                if let Some(Ok(bytes)) = res {
-                    allow_err!(stream.send_bytes(bytes.into()).await);
-                } else {
-                    break;
-                }
-            },
-            res = stream.next() => {
-                if let Some(Ok(bytes)) = res {
-                    allow_err!(forward.send(bytes).await);
-                } else {
-                    break;
-                }
-            },
-        }
-    }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -770,35 +571,116 @@ mod login_tests {
     }
 
     // NetFusion Remote: Die Portweiterleitung meldet sich ohne ausgehandelten Schlüssel nicht an.
+    // listen lehnt Adressen vorher ab, hier geht es um die Prüfung danach.
     #[tokio::test]
     async fn portweiterleitung_nur_mit_ausgehandeltem_schluessel() {
-        for mux in [false, true] {
+        let mut ui = window();
+        let device = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let id = device.local_addr().unwrap().to_string();
+        ui.id = id.clone();
+        let (mut forward, _app) = local_forward().await;
+        let (_sender, mut receiver) = mpsc::unbounded_channel::<Data>();
+        let mut close = false;
+        let login = connect_and_login_mux(
+            &id, "pw", &mut receiver, ui.clone(), &mut forward, "", "", false, &mut close, "a", 1,
+        );
+        let refused = timeout(3000, login).await;
+        assert!(matches!(refused, Ok(Ok(None))));
+        assert!(!close, "der nächste Zugriff versucht es neu");
+        assert_eq!(ui.shown.read().unwrap().len(), 1);
+    }
+
+    /// Der angenommene lokale Zugriff und das Programm dahinter
+    async fn local_forward() -> (Framed<TcpStream, BytesCodec>, TcpStream) {
+        let local = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let app = TcpStream::connect(local.local_addr().unwrap()).await.unwrap();
+        let (accepted, _) = local.accept().await.unwrap();
+        (Framed::new(accepted, BytesCodec::new()), app)
+    }
+
+    fn free_port() -> u16 {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        l.local_addr().unwrap().port()
+    }
+
+    // NetFusion Remote: Bei einer IP-Adresse kommt sofort die passende Meldung, ob der Port am Gerät
+    // offen ist oder nicht. Es gibt keinen Verbindungsversuch und kein Wiederholen.
+    #[tokio::test]
+    async fn portweiterleitung_verbindet_sich_nicht_mit_ip_adresse() {
+        let device = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let open = device.local_addr().unwrap().port();
+        for device_port in [free_port(), open] {
             let mut ui = window();
-            let device = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-            let id = device.local_addr().unwrap().to_string();
-            ui.id = id.clone();
-            let local = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-            let socket = TcpStream::connect(local.local_addr().unwrap()).await.unwrap();
-            let mut forward = Framed::new(socket, BytesCodec::new());
+            ui.id = format!("127.0.0.1:{device_port}");
+            let port = free_port();
+            let (sender, receiver) = mpsc::unbounded_channel::<Data>();
+            let listening = listen(
+                ui.id.clone(), "pw".to_owned(), port.into(), ui.clone(), receiver, "", "",
+                ui.lc.clone(), "a".to_owned(), 1,
+            );
+            let access = async {
+                let mut app = loop {
+                    match TcpStream::connect(("127.0.0.1", port)).await {
+                        Ok(app) => break app,
+                        Err(_) => sleep(Duration::from_millis(20)).await,
+                    }
+                };
+                let closed = tokio::io::AsyncReadExt::read(&mut app, &mut [0; 1]).await;
+                sender.send(Data::Close).unwrap();
+                closed
+            };
+            let done = timeout(10_000, async { tokio::join!(listening, access) }).await;
+            let (listened, closed) = done.unwrap();
+            assert!(listened.is_ok());
+            assert!(!matches!(closed, Ok(1..)));
+            let shown = ui.shown.read().unwrap().clone();
+            assert_eq!(shown, [["error", "Error", "nf_direct_access_tip"].map(str::to_owned)]);
+            assert!(!check_if_retry("error", "Error", "nf_direct_access_tip", true));
+        }
+        assert!(timeout(500, device.accept()).await.is_err(), "es gab einen Verbindungsversuch");
+    }
+
+    // NetFusion Remote: Kann das Gerät kein Mux, endet die Weiterleitung nach der Anmeldung mit einer
+    // Meldung. Vom lokalen Programm geht nichts zum Gerät.
+    #[tokio::test]
+    async fn techniker_leitet_nur_mit_mux_weiter() {
+        for mux in [false, true] {
+            let ui = window();
+            let (stream, mut device) = loopback().await;
+            let (mut forward, mut app) = local_forward().await;
+            tokio::io::AsyncWriteExt::write_all(&mut app, b"nutzdaten").await.unwrap();
+            let mut pi = PeerInfo::new();
+            pi.features = Some(Features {
+                port_forward_mux: mux,
+                ..Default::default()
+            })
+            .into();
+            let mut lr = LoginResponse::new();
+            lr.set_peer_info(pi);
+            let mut answer = Message::new();
+            answer.set_login_response(lr);
+            device.send(&answer).await.unwrap();
             let (_sender, mut receiver) = mpsc::unbounded_channel::<Data>();
             let mut close = false;
-            let refused = timeout(3000, async {
-                if mux {
-                    let login = connect_and_login_mux(
-                        &id, "pw", &mut receiver, ui.clone(), &mut forward, "", "", false, &mut close, "a", 1,
-                    );
-                    matches!(login.await, Ok(None))
-                } else {
-                    let login = connect_and_login(
-                        &id, "pw", &mut receiver, ui.clone(), &mut forward, "", "", false, &mut close, "a", 1,
-                    );
-                    matches!(login.await, Ok(None))
-                }
-            })
-            .await;
-            assert!(matches!(refused, Ok(true)), "mux {mux}");
-            assert!(!close, "der nächste Zugriff versucht es neu");
-            assert_eq!(ui.shown.read().unwrap().len(), 1);
+            let login = login_mux(
+                stream, None, Default::default(), "pw", &mut receiver, ui.clone(), &mut forward,
+                &mut close, "a", 1,
+            );
+            let outcome = timeout(3000, login).await.unwrap().unwrap();
+            assert_eq!(outcome.is_some(), mux);
+            let shown = ui.shown.read().unwrap().clone();
+            if mux {
+                assert!(shown.is_empty());
+                continue;
+            }
+            let tip = "nf_port_forward_update_tip";
+            assert_eq!(shown, [["error", "Error", tip].map(str::to_owned)]);
+            assert!(!check_if_retry("error", "Error", tip, true));
+            for lang in ["de", "en"] {
+                assert_ne!(crate::lang::translate_locale(tip.to_owned(), lang), tip);
+            }
+            // Die Verbindung ist zu, ohne dass Nutzdaten kamen
+            assert!(!matches!(timeout(1000, device.next()).await, Ok(Some(Ok(_)))));
         }
     }
 

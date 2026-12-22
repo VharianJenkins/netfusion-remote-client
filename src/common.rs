@@ -2563,6 +2563,7 @@ fn apply_netfusion_branding() {
         .unwrap()
         .insert("hide-toolbar-switch-sides".to_owned(), "Y".to_owned());
     disable_screenshots();
+    require_port_forward_mux();
     disable_foreign_stun_servers();
     #[cfg(target_os = "android")]
     {
@@ -2678,6 +2679,19 @@ fn disable_lan_discovery() {
         .write()
         .unwrap()
         .insert(keys::OPTION_ENABLE_LAN_DISCOVERY.to_owned(), "N".to_owned());
+}
+
+/// Meldung für einen Techniker, dessen Version die Portweiterleitung noch ohne Mux anfragt. Der
+/// deutsche Satz ist zugleich der Schlüssel in src/lang, siehe `SCREENSHOTS_DISABLED`.
+pub const PORT_FORWARD_UPDATE: &str = "Diese Portweiterleitung wird nicht mehr unterstützt. Bitte NetFusion Remote auf diesem PC aktualisieren.";
+
+/// Portweiterleitung gibt es nur mit Mux (src/port_forward.rs). Die feste Vorgabe nimmt den
+/// Schalter aus den Einstellungen.
+pub(crate) fn require_port_forward_mux() {
+    config::OVERWRITE_LOCAL_SETTINGS
+        .write()
+        .unwrap()
+        .insert(keys::OPTION_ENABLE_PORT_FORWARD_MUX.to_owned(), "Y".to_owned());
 }
 
 /// Datenschutz: RustDesk fragt für IPv6 und WebRTC öffentliche STUN-Server (u. a. Google und
@@ -3808,6 +3822,10 @@ pub(crate) mod netfusion_tests {
         ];
         assert_eq!(get(&config::BUILTIN_SETTINGS, "hide-toolbar-switch-sides"), "Y");
         assert!(screenshots_disabled());
+        // Der Schalter für Mux ist fest und deshalb in den Einstellungen ausgeblendet
+        LocalConfig::set_option(keys::OPTION_ENABLE_PORT_FORWARD_MUX.to_owned(), "N".to_owned());
+        assert_eq!(LocalConfig::get_option(keys::OPTION_ENABLE_PORT_FORWARD_MUX), "Y");
+        assert!(crate::ui_interface::is_option_fixed(keys::OPTION_ENABLE_PORT_FORWARD_MUX));
 
         // Als installiert gilt nur der Ordner aus der Registry, nicht einer aus der Umgebung
         let dir = std::env::temp_dir().join(format!("nf-installiert-{}", std::process::id()));
