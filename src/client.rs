@@ -5083,7 +5083,7 @@ pub fn refuse_unencrypted(interface: &impl Interface, is_secured: bool) -> bool 
 /// Ziel nur ein allgemeiner Fehler, und das Programm versuchte es erneut.
 pub fn refuse_foreign_address(interface: &impl Interface) -> bool {
     let id = interface.get_id();
-    let tip = if false && id.contains('@') {
+    let tip = if id.contains('@') {
         "nf_other_server_tip"
     } else if crate::common::is_direct_ip_access(&id) {
         "nf_direct_access_tip"

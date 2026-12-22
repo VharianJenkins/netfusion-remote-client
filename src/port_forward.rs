@@ -82,6 +82,9 @@ pub async fn listen(
     remote_port: i32,
 ) -> ResultType<()> {
     // Vor allem anderen, sonst ginge bei RDP schon das Fenster von Windows auf
+    if refuse_foreign_address(&interface) {
+        return Ok(());
+    }
     let listener = tcp::new_listener(format!("127.0.0.1:{}", port), true).await?;
     let addr = listener.local_addr()?;
     log::info!("listening on port {:?}", addr);
@@ -97,9 +100,7 @@ pub async fn listen(
         tokio::select! {
             Ok((forward, addr)) = listener.accept() => {
                 log::info!("new connection from {:?}", addr);
-                if refuse_foreign_address(&interface) {
-                    continue;
-                }
+                // NetFusion Remote: Portweiterleitung nur mit Mux
                 match tunnel.claim() {
                     Claim::Muxed(handle) => {
                         if let Err(e) = handle.open(&remote_host, remote_port, forward, Vec::new()) {
