@@ -595,6 +595,8 @@ jobs:
           pushd ./res/msi
           python preprocess.py --arp -d ../../rustdesk --app-name "NetFusion-Remote" -m "NetFusion Systems"
           if ($LASTEXITCODE -ne 0) { throw "preprocess.py fehlgeschlagen" }
+          python test_license.py
+          if ($LASTEXITCODE -ne 0) { throw "Lizenzfenster pruefen" }
           nuget restore msi.sln
           $msiPlatform = if ('${{ matrix.job.arch }}' -eq 'aarch64') { 'ARM64' } else { 'x64' }
           msbuild msi.sln -p:Configuration=Release -p:Platform=$msiPlatform /p:TargetVersion=Windows10
