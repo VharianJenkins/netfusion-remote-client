@@ -4267,7 +4267,7 @@ impl Connection<'_> {
                     // NetFusion Remote: Bildschirmfotos sind abgeschaltet, auch von der Kamera
                     let mut response = ScreenshotResponse::new();
                     response.sid = request.sid;
-                    response.msg = "Failed to take screenshot, please try again later.".to_owned();
+                    response.msg = crate::common::SCREENSHOTS_DISABLED.to_owned();
                     let mut msg_out = Message::new();
                     msg_out.set_screenshot_response(response);
                     self.send(msg_out).await;
