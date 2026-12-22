@@ -24,6 +24,8 @@ der **AGPL-3.0**; der vollständige Quellcode aller Änderungen liegt in diesem 
   - Ein festes Kennwort aus dem Benutzerprofil wird bei der Installation nicht in den Dienst übernommen.
   - Feste Kennwörter, die schon im Dienst stehen, bleiben bei einem Update gültig. Deshalb nach dem
     Update den Schlüssel jedes Geräts neu setzen.
+- Geräte von Kunden antworten nicht auf die Gerätesuche im lokalen Netz (`disable_lan_discovery` in
+  `src/common.rs`). RustDesk nennt dort Nummer, Rechnername, Benutzername und MAC-Adresse.
 - „Seiten wechseln“ ist abgeschaltet: Jede Verbindung braucht einen Klick oder den Schlüssel des Geräts.
   Der Menüpunkt ist ausgeblendet, eine solche Anmeldung wird mit einer Meldung abgelehnt.
 - Vorgaben kommen nur aus dem Programm. `custom.txt` und Servereinstellungen im Dateinamen werden nicht
@@ -34,6 +36,7 @@ der **AGPL-3.0**; der vollständige Quellcode aller Änderungen liegt in diesem 
   `NF_ROLLE` beim Gradle-Build wählt die App:
   - `kunde` (`eu.netfusion.remote.kunde`): Zustimmung einholen, Bildschirm freigeben. Kann keine
     anderen Geräte steuern, jede Verbindung wird am Gerät angenommen, es gibt kein Kennwort.
+    Portweiterleitung lehnt sie schon bei der Anmeldung ab, auch wenn der Server sie erlaubt.
   - `techniker` (`eu.netfusion.remote.techniker`): Geräteliste, Verbinden, Sitzungsprotokoll. Gibt
     selbst nichts frei. Token und Geräte-Schlüssel liegen verschlüsselt im Android Keystore und
     werden erst nach der Bildschirmsperre lesbar.
@@ -51,6 +54,9 @@ Updates müssen immer mit demselben Schlüssel signiert werden.
    - `NF_RS_PUB_KEY` – Inhalt von `id_ed25519.pub` des Servers
 2. *Actions → NetFusion Remote – Windows-Build → Run workflow*
 3. EXE und MSI erscheinen unter *Releases → netfusion-latest*.
+
+Der Workflow läuft nur auf `master` und bekommt keine Secrets. Vor dem Veröffentlichen laufen die
+Rust-Tests. Kommt eine Signatur dazu, nur die dafür nötigen Secrets einzeln übergeben.
 
 Testbau ohne Veröffentlichung: *Actions → NetFusion Remote – Windows-Testbau* (`netfusion-testbau.yml`).
 Er startet auch bei jedem Push auf `pflege/**`, führt die Rust-Tests unter Windows aus und legt EXE und
@@ -85,18 +91,38 @@ Einmal im Monat und nach jeder Version von RustDesk. Zuletzt geprüft am 21.12.2
    - keine fremden STUN-Server (`disable_foreign_stun_servers`, die Abfragen in `test_ipv6` und in
      `src/rendezvous_mediator.rs`)
    - beide Android-Rollen (`apply_netfusion_android_role`, `initPages` in `home_page.dart`)
+   - keine Portweiterleitung in der Kunden-App (`permission` in `src/server/connection.rs`)
+   - Zugang unter Windows (`apply_netfusion_windows_role`): portabel nur mit Klick, installiert ohne
+     Einmalkennwort
+   - kein `custom.txt`: `read_custom_client` darf nicht zurückkommen
+   - „Seiten wechseln“ aus: `SwitchSidesResponse` in `src/server/connection.rs` wird abgelehnt
+   - keine Antwort auf die Gerätesuche (`disable_lan_discovery`)
    - Löschen entzogener Schlüssel (`nfOhneEntzogene` in `flutter/lib/netfusion/nf_api.dart`)
 5. Neue Workflows aus dem Original nach `.github/workflows-abgeschaltet/` verschieben.
-6. Den zuletzt geprüften Commit oben eintragen.
+6. Die Liste „Bewusst nicht übernommen“ durchgehen und den zuletzt geprüften Commit oben eintragen.
 
 Vor dem Merge müssen auf dem Branch grün sein:
 
-- `ci.yml`: Rust-Tests, darunter `keine_fremden_stun_server`
+- `ci.yml`: Rust-Tests, darunter `keine_fremden_stun_server`, `vorgaben_kommen_nicht_von_aussen`,
+  `seitenwechsel_wird_immer_abgelehnt`, `kunden_app_lehnt_portweiterleitung_ab` und
+  `keine_antwort_auf_geraetesuche`
 - `netfusion-testbau.yml`: Tests und Bau unter Windows
 - `netfusion-android.yml`: alle Flutter-Tests, darunter `netfusion_test.dart`, und beide Apps
 
 Danach mit dem neuen Bau die Verbindungstests von Assistent, Konsole und Apps wiederholen. Erst
 `netfusion-build.yml` auf `master` veröffentlicht die Windows-Programme.
+
+### Bewusst nicht übernommen
+
+| Commit im Original | Inhalt | Grund | Wiedervorlage |
+|---|---|---|---|
+| `2d5254a6` | Grenzen für die Gerätesuche im LAN | wirkt nur beim Suchenden, NetFusion Remote nutzt die Suche nicht | nächster Abgleich |
+| `2b9ff2a8` | `CustomActions.dll` im MSI signieren | die Programme sind noch nicht signiert | Pflicht, sobald signiert wird |
+| `bfd51e92` | Bilder in der Zwischenablage (`arboard`) | Fehlerkorrektur ohne bekannten Sicherheitsbezug, wechselt eine Abhängigkeit | nächster Abgleich |
+
+`quinn-proto` 0.11.15 hat bekannte Lücken, die auch im Original offen sind. Das Paket steht nur in
+`Cargo.lock`: HTTP/3 ist nicht eingeschaltet, es wird nicht mitgebaut. Bei jedem Abgleich prüfen, ob das
+noch stimmt.
 
 ## Später
 
