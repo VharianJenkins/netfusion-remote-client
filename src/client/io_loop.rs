@@ -1898,6 +1898,7 @@ impl<T: InvokeUiSession> Remote<T> {
                         ))]
                         if self.handler.is_text_clipboard_required()
                             && crate::clipboard::is_sync_clipboard_between_sessions_enabled()
+                            && crate::clipboard::accepts(&cb)
                         {
                             let mut msg = Message::new();
                             msg.set_clipboard(cb.clone());
@@ -1940,7 +1941,9 @@ impl<T: InvokeUiSession> Remote<T> {
                             && crate::clipboard::is_sync_clipboard_between_sessions_enabled()
                         {
                             let mut msg = Message::new();
-                            msg.set_multi_clipboards(_mcb.clone());
+                            let mut mcb = _mcb.clone();
+                            mcb.clipboards.retain(crate::clipboard::accepts);
+                            msg.set_multi_clipboards(mcb);
                             let session_id = self.handler.lc.read().unwrap().session_id;
                             crate::flutter::send_clipboard_msg_to_other_sessions(msg, session_id);
                         }
