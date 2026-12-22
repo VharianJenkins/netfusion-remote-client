@@ -182,7 +182,23 @@ jobs:
         save-if: ${{ github.ref == 'refs/heads/master' }}
 
     - name: Tests zu NetFusion
-      run: cargo test --locked --target=${{ matrix.job.target }} --lib --no-fail-fast -- netfusion_tests freigabemodus_kennwort clipboard::proto
+      run: cargo test --locked --target=${{ matrix.job.target }} --lib --no-fail-fast -- netfusion_tests clipboard:: server::connection::test rendezvous_mediator::tests
+
+  bilder:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { persist-credentials: false }
+      - shell: bash
+        run: |
+          rev=$(sed -n 's/.*rustdesk-org\/arboard#\([0-9a-f]*\).*/\1/p' Cargo.lock)
+          echo "arboard $rev"
+          mkdir -p "$RUNNER_TEMP/bilder/src"
+          cp src/clipboard_windows_test.rs "$RUNNER_TEMP/bilder/src/lib.rs"
+          cp Cargo.lock "$RUNNER_TEMP/bilder/"
+          cd "$RUNNER_TEMP/bilder"
+          printf '[package]\nname = "bilder"\nversion = "0.1.0"\nedition = "2021"\n[dependencies]\narboard = { git = "https://github.com/rustdesk-org/arboard", rev = "%s" }\n' "$rev" > Cargo.toml
+          cargo test
 
   bridge:
     uses: ./.github/workflows/bridge.yml

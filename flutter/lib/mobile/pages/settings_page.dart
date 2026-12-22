@@ -982,7 +982,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                     },
             ),
           ]),
-        if (isAndroid)
+        if (isAndroid && !isOptionFixed(kOptionAllowAutoRecordIncoming))
           SettingsSection(
             title: Text(translate("Recording")),
             tiles: [

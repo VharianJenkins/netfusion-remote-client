@@ -835,12 +835,14 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("unicode-input-tip", "Unicode-Text erfassen, der von Werkzeugen wie KeePassXC Auto-Type gesendet wird. Erfordert Eingabequelle 1."),
         ("Remote terminal access requires an active desktop session", "Der Fernzugriff auf das Terminal erfordert eine aktive Desktop-Sitzung"),
         ("nf_click_only_tip", "Niemand kann sich verbinden, ohne dass Sie zustimmen."),
-        ("nf_unattended_tip", "Auf diesem PC ist der dauerhafte Zugriff eingerichtet. NetFusion Systems kann sich ohne Ihre Bestätigung verbinden."),
+        ("nf_unattended_tip", "Auf diesem PC ist der dauerhafte Zugriff eingerichtet. NetFusion Systems kann sich ohne Ihre Bestätigung verbinden. Beenden können Sie ihn unter „Einstellungen → Sicherheit“. Dafür brauchen Sie Administratorrechte."),
         ("nf_unattended_unknown_tip", "Ist der dauerhafte Zugriff eingerichtet, kann sich NetFusion Systems ohne Ihre Bestätigung verbinden."),
         ("nf_installed_beside_tip", "Auf diesem PC ist NetFusion Remote installiert. Ist der dauerhafte Zugriff eingerichtet, kann sich NetFusion Systems ohne Ihre Bestätigung verbinden."),
         ("nf_install_tip", "Die Installation bereitet diesen PC für den dauerhaften Zugriff vor. Ist er eingerichtet, kann sich NetFusion Systems ohne Ihre Bestätigung verbinden. Für eine einmalige Sitzung ist die Installation nicht nötig."),
         ("nf_remove_access", "Dauerhaften Zugriff beenden"),
         ("nf_remove_access_tip", "Danach kann sich niemand mehr ohne Ihre Zustimmung verbinden. Eine laufende Verbindung bleibt bestehen, bis Sie sie trennen. Danach muss NetFusion Systems den dauerhaften Zugriff neu einrichten."),
         ("nf_access", "Zugang"),
+        ("nf_access_click", "Nur mit Zustimmung"),
+        ("nf_access_both", "Mit Zustimmung oder über den dauerhaften Zugriff"),
     ].iter().cloned().collect();
 }

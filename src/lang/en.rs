@@ -297,12 +297,14 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("login-wayland-drm-tip", "To access the Wayland login screen, try DRM screen capture or switch it to X11."),
         ("unicode-input-tip", "Capture Unicode text sent by tools such as KeePassXC Auto-Type. Requires input source 1."),
         ("nf_click_only_tip", "Nobody can connect without your approval."),
-        ("nf_unattended_tip", "Permanent access is set up on this PC. NetFusion Systems can connect without your confirmation."),
+        ("nf_unattended_tip", "Permanent access is set up on this PC. NetFusion Systems can connect without your confirmation. You can end it under “Settings → Security”. This requires administrator rights."),
         ("nf_unattended_unknown_tip", "If permanent access is set up, NetFusion Systems can connect without your confirmation."),
         ("nf_installed_beside_tip", "NetFusion Remote is installed on this PC. If permanent access is set up, NetFusion Systems can connect without your confirmation."),
         ("nf_install_tip", "Installing prepares this PC for permanent access. Once it is set up, NetFusion Systems can connect without your confirmation. Installing is not needed for a one-time session."),
         ("nf_remove_access", "End permanent access"),
         ("nf_remove_access_tip", "After this, nobody can connect without your approval. A connection that is open now stays open until you disconnect it. NetFusion Systems will then have to set up permanent access again."),
         ("nf_access", "Access"),
+        ("nf_access_click", "Only with your approval"),
+        ("nf_access_both", "With your approval or through permanent access"),
     ].iter().cloned().collect();
 }

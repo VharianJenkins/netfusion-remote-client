@@ -869,6 +869,41 @@ mod rgba_tests {
     use super::valid_rgba_dimensions;
 
     #[test]
+    fn nur_passend_bemasste_bilder_werden_angenommen() {
+        use arboard::{ClipboardData, ImageData};
+        use base::message_proto::{Clipboard, ClipboardFormat};
+        let pixels: Vec<u8> = (0..2 * 3 * 4).collect();
+        let received = |width, height, content: &[u8], compress| {
+            let content = if compress {
+                hbb_common::compress::compress(content)
+            } else {
+                content.to_vec()
+            };
+            let clipboard = Clipboard {
+                compress,
+                content: content.into(),
+                width,
+                height,
+                format: ClipboardFormat::ImageRgba.into(),
+                ..Default::default()
+            };
+            super::proto::from_multi_clipboards(vec![clipboard])
+        };
+        for compress in [false, true] {
+            let valid = received(2, 3, &pixels, compress);
+            let [ClipboardData::Image(ImageData::Rgba(image))] = valid.as_slice() else {
+                panic!("Bild erwartet");
+            };
+            assert_eq!((image.width, image.height), (2, 3));
+            assert_eq!(image.bytes.as_ref(), pixels.as_slice());
+            for (width, height, len) in [(2, 3, 20), (3, 3, 24), (2, 2, 24), (-2, -3, 24), (0, 3, 0)]
+            {
+                assert!(received(width, height, &pixels[..len], compress).is_empty());
+            }
+        }
+    }
+
+    #[test]
     fn validates_dimensions_against_content_length() {
         assert_eq!(valid_rgba_dimensions(1, 1, 4), Some((1, 1)));
         assert_eq!(valid_rgba_dimensions(1, 1, 3), None);
@@ -879,6 +914,10 @@ mod rgba_tests {
         assert_eq!(valid_rgba_dimensions(i32::MAX, 2, 0), None);
     }
 }
+
+#[cfg(all(test, windows))]
+#[path = "clipboard_windows_test.rs"]
+mod windows_test;
 
 #[cfg(target_os = "android")]
 pub fn handle_msg_clipboard(mut cb: Clipboard) {

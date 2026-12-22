@@ -935,8 +935,8 @@ impl Connection<'_> {
                                 conn.restart = enabled;
                                 conn.send_permission(Permission::Restart, enabled).await;
                             } else if &name == "recording" {
-                                conn.recording = enabled;
-                                conn.send_permission(Permission::Recording, enabled).await;
+                                conn.recording = Self::recording_after_switch(enabled);
+                                conn.send_permission(Permission::Recording, conn.recording).await;
                             } else if &name == "block_input" {
                                 conn.block_input = enabled;
                                 conn.send_permission(Permission::BlockInput, enabled).await;
@@ -2879,6 +2879,7 @@ impl Connection<'_> {
         if enable_prefix_option == keys::OPTION_ENABLE_TUNNEL && config::is_incoming_only() {
             return false;
         }
+        // NetFusion Remote: Sitzungen werden nicht aufgezeichnet, siehe disable_recording
         if let Some(control_permissions) = control_permissions {
             let permission = match enable_prefix_option {
                 keys::OPTION_ENABLE_KEYBOARD => Some(Permission::keyboard),
@@ -2904,6 +2905,11 @@ impl Connection<'_> {
             }
         }
         Self::is_permission_enabled_locally(enable_prefix_option)
+    }
+
+    /// Der Schalter im Verbindungsfenster kann die Aufnahme nur verbieten.
+    fn recording_after_switch(enabled: bool) -> bool {
+        enabled
     }
 
     fn update_codec_on_login(&self) {
@@ -7899,6 +7905,138 @@ mod test {
         // Ob danach eine Sitzung beginnt, hängt vom Rechner ab
         assert!(![ASK, WRONG].contains(&right_key.as_str()), "{right_key}");
         assert_eq!(click_only, ASK);
+    }
+
+    // NetFusion Remote: Weder gespeicherte Werte noch Vorgaben des Servers oder der Schalter im
+    // Verbindungsfenster schalten die Aufnahme ein.
+    #[test]
+    fn aufzeichnung_bleibt_aus() {
+        const CHILD: &str = "NF_TEST_AUFZEICHNUNG";
+        const RECORD: &str = keys::OPTION_ENABLE_RECORD_SESSION;
+        const INCOMING: &str = keys::OPTION_ALLOW_AUTO_RECORD_INCOMING;
+        const OUTGOING: &str = keys::OPTION_ALLOW_AUTO_RECORD_OUTGOING;
+        if std::env::var_os(CHILD).is_none() {
+            let name = "server::connection::test::aufzeichnung_bleibt_aus";
+            return crate::common::netfusion_tests::run_as_child(CHILD, name);
+        }
+        use crate::common::{apply_netfusion_android_role, apply_netfusion_windows_role};
+        use hbb_common::{
+            config::LocalConfig, protobuf::Enum,
+            rendezvous_proto::control_permissions::Permission::recording,
+        };
+        *config::APP_NAME.write().unwrap() = format!("NetFusion-Test-{}", std::process::id());
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let policy = HashMap::from([
+            (RECORD.to_owned(), "Y".to_owned()),
+            (INCOMING.to_owned(), "Y".to_owned()),
+            ("access-mode".to_owned(), "full".to_owned()),
+        ]);
+        let store = || {
+            for (key, value) in &policy {
+                Config::set_option(key.clone(), value.clone());
+            }
+            LocalConfig::set_option(OUTGOING.to_owned(), "Y".to_owned());
+        };
+        let allowed_by_server = Some(ControlPermissions {
+            permissions: 2 << (recording.value() * 2),
+            ..Default::default()
+        });
+        let state = || {
+            [
+                Connection::permission(RECORD, &None),
+                Connection::permission(RECORD, &allowed_by_server),
+                Connection::recording_after_switch(true),
+                config::option2bool(RECORD, &Config::get_option(RECORD)),
+                crate::server::video_service::records_incoming(),
+                LocalConfig::get_bool_option(OUTGOING),
+            ]
+        };
+        let mut results = Vec::new();
+        for role in [
+            (|| apply_netfusion_windows_role(false)) as fn(),
+            || apply_netfusion_windows_role(true),
+            || apply_netfusion_android_role(false),
+        ] {
+            config::OVERWRITE_SETTINGS.write().unwrap().clear();
+            config::OVERWRITE_LOCAL_SETTINGS.write().unwrap().clear();
+            store();
+            role();
+            let stored = state();
+            store();
+            rt.block_on(crate::hbbs_http::sync::handle_config_options(policy.clone()))
+                .unwrap();
+            results.push((stored, state()));
+        }
+        if let Some(dir) = Config::file().parent() {
+            std::fs::remove_dir_all(dir).ok();
+        }
+        assert_eq!(results, [([false; 6], [false; 6]); 3]);
+    }
+
+    // NetFusion Remote: Ohne ausgehandelten Schlüssel beginnt keine Sitzung. Passt der beim Server
+    // hinterlegte Schlüssel nicht mehr, meldet das Gerät seinen neu an.
+    #[test]
+    fn sitzung_nur_mit_ausgehandeltem_schluessel() {
+        const CHILD: &str = "NF_TEST_VERSCHLUESSELUNG";
+        if std::env::var_os(CHILD).is_none() {
+            let name = "server::connection::test::sitzung_nur_mit_ausgehandeltem_schluessel";
+            return crate::common::netfusion_tests::run_as_child(CHILD, name);
+        }
+        *config::APP_NAME.write().unwrap() = format!("NetFusion-Test-{}", std::process::id());
+        use hbb_common::sodiumoxide::crypto::sign;
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let (server_pk, server_sk) = sign::gen_keypair();
+        // So bestätigt der Vermittlungsserver dem Techniker den Schlüssel des Geräts
+        let confirmed = |pk: Vec<u8>| {
+            let id_pk = IdPk {
+                id: Config::get_id(),
+                pk: pk.into(),
+                ..Default::default()
+            };
+            sign::sign(&id_pk.write_to_bytes().unwrap(), &server_sk)
+        };
+        let attempt = |signed_id_pk: Vec<u8>| {
+            Config::set_key_confirmed(true);
+            let result = rt.block_on(async {
+                let (served, mut controller, addr) = stalled_incoming().await;
+                let server = crate::server::new_for_test();
+                let incoming = tokio::spawn(async move {
+                    let meta = Default::default();
+                    crate::server::create_tcp_connection(server, served, addr, true, meta).await
+                });
+                let key = crate::encode64(server_pk.0);
+                let id = Config::get_id();
+                crate::client::Client::secure_connection(&id, signed_id_pk, &key, &mut controller)
+                    .await
+                    .unwrap();
+                let secured = controller.is_secured();
+                // Mit der Sitzung schickt das Gerät als Erstes die Anmeldeaufforderung
+                let started = hbb_common::timeout(3000, async {
+                    while let Some(Ok(frame)) = controller.next().await {
+                        let message = Message::parse_from_bytes(&frame).unwrap();
+                        if let Some(message::Union::Hash(_)) = message.union {
+                            return true;
+                        }
+                    }
+                    false
+                })
+                .await
+                .unwrap_or(false);
+                let incoming = hbb_common::timeout(1000, incoming).await;
+                let refused = matches!(incoming, Ok(Ok(Err(_))));
+                (secured, started, refused)
+            });
+            (result, Config::get_key_confirmed())
+        };
+        let matching = attempt(confirmed(Config::get_key_pair().1));
+        let outdated = attempt(confirmed(sign::gen_keypair().0 .0.to_vec()));
+        let without_key = attempt(Vec::new());
+        if let Some(dir) = Config::file().parent() {
+            std::fs::remove_dir_all(dir).ok();
+        }
+        assert_eq!(matching, ((true, true, false), true));
+        assert_eq!(outdated, ((false, false, true), false));
+        assert_eq!(without_key, ((false, false, true), true));
     }
 
     async fn password_login_error(password: &str) -> String {

@@ -70,12 +70,6 @@ class _DropDownAction extends StatelessWidget {
               ),
             if (!isChangeIdDisabled()) const PopupMenuDivider(),
             PopupMenuItem(
-              value: 'AcceptSessionsViaPassword',
-              child: listTile(
-                  'Accept sessions via password', approveMode == 'password'),
-              enabled: !isApproveModeFixed,
-            ),
-            PopupMenuItem(
               value: 'AcceptSessionsViaClick',
               child:
                   listTile('Accept sessions via click', approveMode == 'click'),
@@ -84,7 +78,7 @@ class _DropDownAction extends StatelessWidget {
             PopupMenuItem(
               value: "AcceptSessionsViaBoth",
               child: listTile("Accept sessions via both",
-                  approveMode != 'password' && approveMode != 'click'),
+                  approveMode != 'click'),
               enabled: !isApproveModeFixed,
             ),
             if (showPasswordOption) const PopupMenuDivider(),
@@ -163,9 +157,7 @@ class _DropDownAction extends StatelessWidget {
             }
           } else if (value.startsWith("AcceptSessionsVia")) {
             value = value.substring("AcceptSessionsVia".length);
-            if (value == "Password") {
-              gFFI.serverModel.setApproveMode('password');
-            } else if (value == "Click") {
+            if (value == "Click") {
               gFFI.serverModel.setApproveMode('click');
             } else {
               gFFI.serverModel.setApproveMode(defaultOptionApproveMode);
