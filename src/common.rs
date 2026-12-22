@@ -2608,6 +2608,11 @@ fn apply_netfusion_windows_role(installed: bool) {
         .write()
         .unwrap()
         .insert(key.to_owned(), value.to_owned());
+    // Der Kunde sieht jede Verbindung. RustDesk könnte das Fenster bei festem Kennwort verstecken.
+    config::OVERWRITE_SETTINGS
+        .write()
+        .unwrap()
+        .insert("allow-hide-cm".to_owned(), "N".to_owned());
     disable_lan_discovery();
 }
 

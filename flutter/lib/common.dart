@@ -2448,7 +2448,7 @@ List<String>? urlLinkToCmdArgs(Uri uri) {
     return null;
   } else if (uri.authority == "password") {
     if (isAndroid || isIOS) {
-      final allowDeepLinkPassword =
+      final allowDeepLinkPassword = !isChangePermanentPasswordDisabled() &&
           bind.mainGetBuildinOption(key: kOptionAllowDeepLinkPassword) == 'Y';
       if (!allowDeepLinkPassword) {
         debugPrint(
@@ -4020,9 +4020,10 @@ bool isTerminalMenuHidden() =>
 bool isTcpTunnelingMenuHidden() =>
     bind.mainGetBuildinOption(key: kOptionHideTcpTunnelingMenu) == 'Y';
 
-bool isChangePermanentPasswordDisabled() =>
-    bind.mainGetBuildinOption(key: kOptionDisableChangePermanentPassword) ==
-    'Y';
+/// NetFusion Remote: Das feste Kennwort ist der Schlüssel des Geräts. In der Oberfläche lässt es sich nie
+/// setzen, sonst könnte ein Anrufer den Kunden dazu überreden. Nicht über
+/// [kOptionDisableChangePermanentPassword], das sperrt auch --password und damit den Assistenten.
+bool isChangePermanentPasswordDisabled() => true;
 
 bool isChangeIdDisabled() =>
     bind.mainGetBuildinOption(key: kOptionDisableChangeId) == 'Y';
