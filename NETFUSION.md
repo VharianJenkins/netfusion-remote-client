@@ -35,6 +35,16 @@ der **AGPL-3.0**; der vollständige Quellcode aller Änderungen liegt in diesem 
   (`disable_direct_access` in `src/common.rs`). Eingehende Verbindungen kommen nur über den eigenen Server.
 - Zwischenablage: Von der Gegenseite werden nur bekannte Sonderformate angenommen (`accepts` in
   `src/clipboard.rs`).
+- Sitzungen beginnen nur mit ausgehandeltem Schlüssel (`identity_handshake` in `src/server.rs`), auch über das
+  Relay. Passt der beim Server hinterlegte Schlüssel nicht mehr, wird die Verbindung beendet und das Gerät
+  meldet seinen Schlüssel von selbst neu an. Der nächste Versuch nach etwa 15 Sekunden gelingt dann.
+- Keine Aufzeichnung: Die Aufnahme ist unter Windows und in beiden Android-Apps fest abgeschaltet
+  (`disable_recording` in `src/common.rs`), auch die automatische. Weder der Server noch der Schalter im
+  Verbindungsfenster schalten sie ein (`permission` in `src/server/connection.rs`). Der Techniker sieht dann
+  keinen Aufnahmeknopf.
+  - Grenze: Die Sperre wirkt über unseren Client. Wer das Bild empfängt, könnte es mit einem veränderten
+    Client oder einem anderen Programm trotzdem aufzeichnen. Technisch verhindern lässt sich das nicht.
+  - Geräte mit einer älteren Version von NetFusion Remote haben die Sperre noch nicht.
 - Geräte von Kunden antworten nicht auf die Gerätesuche im lokalen Netz (`disable_lan_discovery` in
   `src/common.rs`). RustDesk nennt dort Nummer, Rechnername, Benutzername und MAC-Adresse.
 - „Seiten wechseln“ ist abgeschaltet: Jede Verbindung braucht einen Klick oder den Schlüssel des Geräts.
@@ -81,6 +91,12 @@ neuen Lauf. Bei „Re-run“ bleibt er gleich, für eine neue Fassung also einen
 3. EXE und MSI erscheinen unter *Releases → netfusion-latest*.
 
 Veröffentlicht wird nur, wenn der Aufrufer von `flutter-build.yml` ausdrücklich `release: true` angibt.
+
+**Achtung bei alten Zweigen:** Ein von Hand gestarteter Workflow läuft in der Fassung des gewählten Zweigs.
+Früher abgezweigte Zweige haben `netfusion-build.yml` noch ohne die Sperre auf `master` und würden
+direkt nach `netfusion-latest` veröffentlichen. Das gilt für `android`, `pflege/testbau-klick`,
+`pruefen/datenschutz`, `pruefen/nur-mit-klick` und jeden anderen Zweig ohne den Job `nur-master`. Den Workflow
+dort nie starten und vor dem Start immer prüfen, dass `master` gewählt ist.
 
 Der Workflow läuft nur auf `master` und bekommt keine Secrets. Vor dem Veröffentlichen laufen die
 Rust-Tests. Kommt eine Signatur dazu, nur die dafür nötigen Secrets einzeln übergeben.
@@ -132,6 +148,12 @@ Einmal im Monat und nach jeder Version von RustDesk. Zuletzt geprüft am 21.12.2
    - Freigabemodus „Kennwort“ wirkt wie „Beides“ (Anmeldung in `src/server/connection.rs`,
      `nfFreigabemodus` in `flutter/lib/netfusion/nf_zugang.dart`)
    - Zwischenablage nur mit bekannten Sonderformaten (`accepts` in `src/clipboard.rs`)
+   - `EnableOthers` bleibt aus: `create_cliprdr_context(true, false, …)` in
+     `libs/clipboard/src/context_send.rs`, das zweite Argument ist `false`
+   - keine Sitzung ohne ausgehandelten Schlüssel (`identity_handshake` in `src/server.rs`,
+     `handle_request_relay` in `src/rendezvous_mediator.rs`)
+   - keine Aufzeichnung (`disable_recording`, `permission` und `recording_after_switch` in
+     `src/server/connection.rs`)
    - Löschen entzogener Schlüssel (`nfOhneEntzogene` in `flutter/lib/netfusion/nf_api.dart`)
 5. Neue Workflows aus dem Original nach `.github/workflows-abgeschaltet/` verschieben.
 6. Die Tabelle der Sicherheitskorrekturen ergänzen, die nicht übernommenen erneut prüfen und den zuletzt geprüften Commit oben eintragen.
@@ -142,8 +164,10 @@ Vor dem Merge müssen auf dem Branch grün sein:
   `seitenwechsel_wird_immer_abgelehnt`, `kunden_app_lehnt_portweiterleitung_ab`,
   `keine_antwort_auf_geraetesuche`, `oberflaeche_kann_festes_kennwort_nur_entfernen`,
   `verbindungsfenster_laesst_sich_nicht_verstecken`, `direkter_ip_zugriff_bleibt_aus`,
-  `freigabemodus_kennwort_wirkt_wie_beides` und `nur_bekannte_sonderformate_werden_angenommen`
-- `netfusion-testbau.yml`: Tests und Bau unter Windows
+  `freigabemodus_kennwort_wirkt_wie_beides`, `nur_bekannte_sonderformate_werden_angenommen`,
+  `nur_passend_bemasste_bilder_werden_angenommen`, `sitzung_nur_mit_ausgehandeltem_schluessel`,
+  `relay_verlangt_immer_verschluesselung` und `aufzeichnung_bleibt_aus`
+- `netfusion-testbau.yml`: Tests und Bau unter Windows, darunter `bilder_der_zwischenablage_werden_geprueft`
 - `netfusion-android.yml`: alle Flutter-Tests, darunter `netfusion_test.dart`, und beide Apps
 
 Danach mit dem neuen Bau die Verbindungstests von Assistent, Konsole und Apps wiederholen. Erst
@@ -154,8 +178,7 @@ Danach mit dem neuen Bau die Verbindungstests von Assistent, Konsole und Apps wi
 Übernommen werden nur Korrekturen für Windows oder Android, die den Zugang, die Rechte, das Ende einer
 Sitzung, die Verschlüsselung oder bekannte Lücken in Abhängigkeiten betreffen. Alles andere (andere Systeme,
 Bedienung, Übersetzungen, neue Funktionen) bleibt bis zum nächsten Wechsel auf eine neue RustDesk-Version
-liegen. Befristete Ausnahme ist `arboard` (`bfd51e92`): Die Aktualisierung ist ein eigener Schritt vor der
-nächsten Veröffentlichung. Durchgesehen sind alle 72 Commits von `689a3d0e` bis `bfd51e92`. Die Tabelle nennt jeden mit
+liegen. Durchgesehen sind alle 72 Commits von `689a3d0e` bis `bfd51e92`. Die Tabelle nennt jeden mit
 Sicherheitsbezug, auch Grenzfälle. Die übrigen sind Bedienung, Darstellung, Übersetzung, Doku oder Bauabläufe.
 
 | Commit im Original | Inhalt | Betrifft | Übernommen | Grund |
@@ -168,7 +191,7 @@ Sicherheitsbezug, auch Grenzfälle. Die übrigen sind Bedienung, Darstellung, Ü
 | `dff642df` | Tasten loslassen, wenn das Tastaturrecht entzogen wird | Windows | ja, `bf519cff` | Rechte |
 | `15624fb6` | Tasten loslassen, wenn der Steuernde getrennt wird | Windows | ja, `f4125f37` | Ende der Sitzung |
 | `79c881d0` | Tasten auch im portablen Dienst loslassen | Windows | ja, `fc083e66` | Ende der Sitzung |
-| `bfd51e92` | `arboard`: strengere Prüfung und Korrekturen bei Bildern in der Zwischenablage | Windows | **noch nicht** | Befristete Ausnahme: eigener Schritt vor der nächsten Veröffentlichung, weil viel neuer Code für Bilder mitkommt und einzeln getestet werden muss |
+| `bfd51e92` | `arboard`: strengere Prüfung und Korrekturen bei Bildern in der Zwischenablage | Windows | ja, `e1eee753` | Prüfung von Bilddaten. Derselbe Commit `08845a50` wie im Original, fest in `Cargo.lock`. Fork von 1Password/arboard, Lizenz MIT oder Apache-2.0 |
 | `2b9ff2a8` | `CustomActions.dll` im MSI signieren | Windows | nein | Die Programme sind noch nicht signiert. Pflicht, sobald signiert wird |
 | `2d5254a6` | Grenzen für die Gerätesuche im LAN | Windows, Android | nein | wirkt nur beim Suchenden, NetFusion Remote nutzt die Suche nicht |
 | `16475187` | veraltete API-Adresse beim Seitenwechsel | Windows | nein | „Seiten wechseln“ ist abgeschaltet |
