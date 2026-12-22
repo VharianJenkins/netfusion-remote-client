@@ -7855,6 +7855,88 @@ mod test {
         assert_eq!(rt.block_on(port_forward_login_error()), REFUSED);
     }
 
+    // NetFusion Remote: Ein gespeicherter Freigabemodus "password" wirkt wie "Beides". Ohne
+    // Schlüssel wird am Gerät gefragt, mit Schlüssel gilt der Schlüssel.
+    #[test]
+    fn freigabemodus_kennwort_wirkt_wie_beides() {
+        const CHILD: &str = "NF_TEST_FREIGABEMODUS";
+        if std::env::var_os(CHILD).is_none() {
+            let name = "server::connection::test::freigabemodus_kennwort_wirkt_wie_beides";
+            let out = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", name, "--nocapture"])
+                .env(CHILD, "1")
+                .output()
+                .unwrap();
+            let text = String::from_utf8_lossy(&out.stdout);
+            let errors = String::from_utf8_lossy(&out.stderr);
+            assert!(out.status.success(), "{text}{errors}");
+            assert!(text.contains("1 passed"), "{text}");
+            return;
+        }
+        const ASK: &str = crate::client::LOGIN_MSG_NO_PASSWORD_ACCESS;
+        const WRONG: &str = crate::client::LOGIN_MSG_PASSWORD_WRONG;
+        *config::APP_NAME.write().unwrap() = format!("NetFusion-Test-{}", std::process::id());
+        crate::common::apply_netfusion_windows_role(true);
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let mode = |value: &str| {
+            Config::set_option(keys::OPTION_APPROVE_MODE.to_owned(), value.to_owned());
+        };
+        let login = |password: &str| rt.block_on(password_login_error(password));
+        mode("password");
+        let without_key = login("falsch");
+        assert!(Config::set_permanent_password("Schluessel-1"));
+        let wrong_key = login("falsch");
+        let right_key = login("Schluessel-1");
+        mode("click");
+        let click_only = login("Schluessel-1");
+        if let Some(dir) = Config::file().parent() {
+            std::fs::remove_dir_all(dir).ok();
+        }
+        assert_eq!((without_key.as_str(), wrong_key.as_str()), (ASK, WRONG));
+        // Ob danach eine Sitzung beginnt, hängt vom Rechner ab
+        assert!(![ASK, WRONG].contains(&right_key.as_str()), "{right_key}");
+        assert_eq!(click_only, ASK);
+    }
+
+    async fn password_login_error(password: &str) -> String {
+        let (served, mut controller, addr) = stalled_incoming().await;
+        let server = crate::server::new_for_test();
+        tokio::spawn(async move {
+            crate::server::create_tcp_connection(server, served, addr, false, Default::default())
+                .await
+        });
+        hbb_common::timeout(10_000, async {
+            loop {
+                let frame = controller.next().await.expect("Antwort vor dem Schließen");
+                let message = Message::parse_from_bytes(&frame.unwrap()).unwrap();
+                match message.union {
+                    Some(message::Union::Hash(hash)) => {
+                        let salted = Sha256::digest([password, hash.salt.as_str()].concat());
+                        let mut hasher = Sha256::new();
+                        hasher.update(salted);
+                        hasher.update(hash.challenge.as_bytes());
+                        let mut lr = LoginRequest {
+                            username: Config::get_id(),
+                            my_id: "nf-test".to_owned(),
+                            version: crate::VERSION.to_owned(),
+                            password: hasher.finalize().to_vec().into(),
+                            ..Default::default()
+                        };
+                        lr.set_file_transfer(FileTransfer::default());
+                        controller
+                            .send(&msg(|m| m.set_login_request(lr)))
+                            .await
+                            .unwrap();
+                    }
+                    Some(message::Union::LoginResponse(r)) => break r.error().to_owned(),
+                    _ => {}
+                }
+            }
+        })
+        .await
+        .expect("Antwort auf die Anmeldung")
+    }
+
     async fn port_forward_login_error() -> String {
         let (served, mut controller, addr) = stalled_incoming().await;
         let server = crate::server::new_for_test();

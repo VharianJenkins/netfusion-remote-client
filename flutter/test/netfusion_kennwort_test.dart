@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 class _Binding extends Fake implements RustdeskImpl {
   String zustand = 'N';
+  String freigabemodus = '';
   final List<String> gesetzt = [];
 
   @override
@@ -40,7 +41,24 @@ class _Binding extends Fake implements RustdeskImpl {
   // Vorgabe der installierten Version, siehe apply_netfusion_windows_role
   @override
   bool mainIsOptionFixed({required String key, dynamic hint}) =>
-      key == kOptionVerificationMethod;
+      key == kOptionVerificationMethod || key == kOptionDirectServer;
+
+  @override
+  String mainGetOptionSync({required String key, dynamic hint}) => '';
+
+  @override
+  Future<String> mainGetOption({required String key, dynamic hint}) async =>
+      key == kOptionApproveMode
+          ? freigabemodus
+          : key == kOptionVerificationMethod
+              ? kUsePermanentPassword
+              : '';
+
+  @override
+  Future<bool> optionSynced({dynamic hint}) async => true;
+
+  @override
+  Future<String> mainGetTemporaryPassword({dynamic hint}) async => '';
 
   @override
   String mainGetBuildinOption({required String key, dynamic hint}) => '';
@@ -80,8 +98,35 @@ void main() {
     await tester.pump();
   }
 
-  test('Setzen ist in allen Menüs gesperrt, auch in der App für Android', () {
+  test('Der Schalter gegen das Setzen des Kennworts ist fest an', () {
     expect(isChangePermanentPasswordDisabled(), isTrue);
+  });
+
+  test('Gespeicherter Freigabemodus „Kennwort“ gilt als „Beides“', () async {
+    final model = gFFI.serverModel;
+    for (final (gespeichert, erwartet) in [
+      ('click', 'click'),
+      ('password', ''),
+      ('', ''),
+    ]) {
+      binding.freigabemodus = gespeichert;
+      await model.updatePasswordModel();
+      expect(model.approveMode, erwartet, reason: gespeichert);
+    }
+  });
+
+  testWidgets('Zur Wahl stehen „Beides“ und „Nur Klick“', (tester) async {
+    await zeigeKarte(tester, 'N');
+    await tester.tap(find.text('Accept sessions via both'));
+    await tester.pumpAndSettle();
+    expect(find.text('Accept sessions via click'), findsWidgets);
+    expect(find.text('Accept sessions via password'), findsNothing);
+  });
+
+  testWidgets('Direkter IP-Zugriff wird nicht angeboten', (tester) async {
+    await tester.pumpWidget(
+        MaterialApp(home: Scaffold(body: direktzugriffForTesting())));
+    expect(find.text('Enable direct IP access'), findsNothing);
   });
 
   for (final zustand in ['Y', 'N', '']) {

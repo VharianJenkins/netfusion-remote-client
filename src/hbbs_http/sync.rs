@@ -357,7 +357,7 @@ fn filter_config_options(options: &mut HashMap<String, String>) {
     options.retain(|key, _| !BLOCKED_CONFIG_OPTIONS.contains(&key.as_str()));
 }
 
-async fn handle_config_options(
+pub(crate) async fn handle_config_options(
     mut config_options: HashMap<String, String>,
 ) -> hbb_common::ResultType<()> {
     filter_config_options(&mut config_options);

@@ -1023,6 +1023,12 @@ enum _AccessMode {
 Widget kennwortKarteForTesting() => Builder(
     builder: (context) => (_SafetyState()..locked = false).password(context));
 
+/// Einträge zum direkten IP-Zugriff in der Karte „Sicherheit“
+@visibleForTesting
+Widget direktzugriffForTesting() => Builder(
+    builder: (context) =>
+        Column(children: (_SafetyState()..locked = false).directIp(context)));
+
 class _Safety extends StatefulWidget {
   const _Safety({Key? key}) : super(key: key);
 
