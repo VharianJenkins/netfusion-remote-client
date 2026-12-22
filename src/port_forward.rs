@@ -328,7 +328,7 @@ async fn login_mux(
                                 }
                             }
                             Some(login_response::Union::PeerInfo(pi)) => {
-                                if false && !peer_supports_mux(&pi) {
+                                if !peer_supports_mux(&pi) {
                                     interface.on_error("nf_port_forward_update_tip");
                                     return Ok(None);
                                 }
