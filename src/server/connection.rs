@@ -935,8 +935,8 @@ impl Connection<'_> {
                                 conn.restart = enabled;
                                 conn.send_permission(Permission::Restart, enabled).await;
                             } else if &name == "recording" {
-                                conn.recording = enabled;
-                                conn.send_permission(Permission::Recording, enabled).await;
+                                conn.recording = Self::recording_after_switch(enabled);
+                                conn.send_permission(Permission::Recording, conn.recording).await;
                             } else if &name == "block_input" {
                                 conn.block_input = enabled;
                                 conn.send_permission(Permission::BlockInput, enabled).await;
@@ -2879,6 +2879,10 @@ impl Connection<'_> {
         if enable_prefix_option == keys::OPTION_ENABLE_TUNNEL && config::is_incoming_only() {
             return false;
         }
+        // NetFusion Remote: Sitzungen werden nicht aufgezeichnet, siehe disable_recording
+        if enable_prefix_option == keys::OPTION_ENABLE_RECORD_SESSION {
+            return false;
+        }
         if let Some(control_permissions) = control_permissions {
             let permission = match enable_prefix_option {
                 keys::OPTION_ENABLE_KEYBOARD => Some(Permission::keyboard),
@@ -2904,6 +2908,11 @@ impl Connection<'_> {
             }
         }
         Self::is_permission_enabled_locally(enable_prefix_option)
+    }
+
+    /// Der Schalter im Verbindungsfenster kann die Aufnahme nur verbieten.
+    fn recording_after_switch(enabled: bool) -> bool {
+        enabled && Self::permission(keys::OPTION_ENABLE_RECORD_SESSION, &None)
     }
 
     fn update_codec_on_login(&self) {
@@ -7899,6 +7908,72 @@ mod test {
         // Ob danach eine Sitzung beginnt, hängt vom Rechner ab
         assert!(![ASK, WRONG].contains(&right_key.as_str()), "{right_key}");
         assert_eq!(click_only, ASK);
+    }
+
+    // NetFusion Remote: Weder gespeicherte Werte noch Vorgaben des Servers oder der Schalter im
+    // Verbindungsfenster schalten die Aufnahme ein.
+    #[test]
+    fn aufzeichnung_bleibt_aus() {
+        const CHILD: &str = "NF_TEST_AUFZEICHNUNG";
+        const RECORD: &str = keys::OPTION_ENABLE_RECORD_SESSION;
+        const INCOMING: &str = keys::OPTION_ALLOW_AUTO_RECORD_INCOMING;
+        const OUTGOING: &str = keys::OPTION_ALLOW_AUTO_RECORD_OUTGOING;
+        if std::env::var_os(CHILD).is_none() {
+            let name = "server::connection::test::aufzeichnung_bleibt_aus";
+            return crate::common::netfusion_tests::run_as_child(CHILD, name);
+        }
+        use crate::common::{apply_netfusion_android_role, apply_netfusion_windows_role};
+        use hbb_common::{
+            config::LocalConfig, protobuf::Enum,
+            rendezvous_proto::control_permissions::Permission::recording,
+        };
+        *config::APP_NAME.write().unwrap() = format!("NetFusion-Test-{}", std::process::id());
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let policy = HashMap::from([
+            (RECORD.to_owned(), "Y".to_owned()),
+            (INCOMING.to_owned(), "Y".to_owned()),
+            ("access-mode".to_owned(), "full".to_owned()),
+        ]);
+        let store = || {
+            for (key, value) in &policy {
+                Config::set_option(key.clone(), value.clone());
+            }
+            LocalConfig::set_option(OUTGOING.to_owned(), "Y".to_owned());
+        };
+        let allowed_by_server = Some(ControlPermissions {
+            permissions: 2 << (recording.value() * 2),
+            ..Default::default()
+        });
+        let state = || {
+            [
+                Connection::permission(RECORD, &None),
+                Connection::permission(RECORD, &allowed_by_server),
+                Connection::recording_after_switch(true),
+                config::option2bool(RECORD, &Config::get_option(RECORD)),
+                crate::server::video_service::records_incoming(),
+                LocalConfig::get_bool_option(OUTGOING),
+            ]
+        };
+        let mut results = Vec::new();
+        for role in [
+            (|| apply_netfusion_windows_role(false)) as fn(),
+            || apply_netfusion_windows_role(true),
+            || apply_netfusion_android_role(false),
+        ] {
+            config::OVERWRITE_SETTINGS.write().unwrap().clear();
+            config::OVERWRITE_LOCAL_SETTINGS.write().unwrap().clear();
+            store();
+            role();
+            let stored = state();
+            store();
+            rt.block_on(crate::hbbs_http::sync::handle_config_options(policy.clone()))
+                .unwrap();
+            results.push((stored, state()));
+        }
+        if let Some(dir) = Config::file().parent() {
+            std::fs::remove_dir_all(dir).ok();
+        }
+        assert_eq!(results, [([false; 6], [false; 6]); 3]);
     }
 
     async fn password_login_error(password: &str) -> String {

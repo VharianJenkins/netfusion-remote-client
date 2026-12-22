@@ -420,7 +420,9 @@ class _GeneralState extends State<_General> {
         _Card(title: 'Language', children: [language()]),
         if (!isWeb) hwcodec(),
         if (!isWeb) audio(context),
-        if (!isWeb) record(context),
+        // NetFusion Remote zeichnet nicht auf, siehe disable_recording in src/common.rs
+        if (!isWeb && !isOptionFixed(kOptionAllowAutoRecordIncoming))
+          record(context),
         if (!isWeb) WaylandCard(),
         other(),
         if (!bind.isIncomingOnly()) keyboardShortcuts(),
@@ -1291,9 +1293,10 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
             _OptionCheckBox(
                 context, 'Enable remote restart', kOptionEnableRemoteRestart,
                 enabled: enabled, fakeValue: fakeValue),
-            _OptionCheckBox(
-                context, 'Enable recording session', kOptionEnableRecordSession,
-                enabled: enabled, fakeValue: fakeValue),
+            if (!isOptionFixed(kOptionEnableRecordSession))
+              _OptionCheckBox(context, 'Enable recording session',
+                  kOptionEnableRecordSession,
+                  enabled: enabled, fakeValue: fakeValue),
             if (isWindows)
               _OptionCheckBox(context, 'Enable blocking user input',
                   kOptionEnableBlockInput,
@@ -1428,8 +1431,8 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
             defaultOptionApproveMode
           ];
           final modeValues = [
-            translate('Accept sessions via click'),
-            translate('Accept sessions via both'),
+            translate('nf_access_click'),
+            translate('nf_access_both'),
           ];
           var modeInitialKey = model.approveMode;
           if (!modeKeys.contains(modeInitialKey)) {

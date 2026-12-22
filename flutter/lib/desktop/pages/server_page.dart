@@ -613,6 +613,9 @@ class _CmHeaderState extends State<_CmHeader>
   }
 }
 
+@visibleForTesting
+Widget rechteForTesting(Client client) => _PrivilegeBoard(client: client);
+
 class _PrivilegeBoard extends StatefulWidget {
   final Client client;
 
@@ -663,6 +666,8 @@ class _PrivilegeBoardState extends State<_PrivilegeBoard> {
   Widget build(BuildContext context) {
     final crossAxisCount = 4;
     final spacing = 10.0;
+    // NetFusion Remote zeichnet nicht auf, siehe disable_recording in src/common.rs
+    final aufnahmeFest = isOptionFixed(kOptionEnableRecordSession);
     final canModifyPermission =
         bind.mainGetBuildinOption(key: kOptionEnablePermChangeInAcceptWindow) !=
             'N';
@@ -714,21 +719,22 @@ class _PrivilegeBoardState extends State<_PrivilegeBoard> {
                         translate('Enable audio'),
                         canModify: canModifyPermission,
                       ),
-                      buildPermissionIcon(
-                        client.recording,
-                        Icons.videocam_rounded,
-                        (enabled) {
-                          bind.cmSwitchPermission(
-                              connId: client.id,
-                              name: "recording",
-                              enabled: enabled);
-                          setState(() {
-                            client.recording = enabled;
-                          });
-                        },
-                        translate('Enable recording session'),
-                        canModify: canModifyPermission,
-                      ),
+                      if (!aufnahmeFest)
+                        buildPermissionIcon(
+                          client.recording,
+                          Icons.videocam_rounded,
+                          (enabled) {
+                            bind.cmSwitchPermission(
+                                connId: client.id,
+                                name: "recording",
+                                enabled: enabled);
+                            setState(() {
+                              client.recording = enabled;
+                            });
+                          },
+                          translate('Enable recording session'),
+                          canModify: canModifyPermission,
+                        ),
                     ]
                   : [
                       buildPermissionIcon(
@@ -806,21 +812,22 @@ class _PrivilegeBoardState extends State<_PrivilegeBoard> {
                         translate('Enable remote restart'),
                         canModify: canModifyPermission,
                       ),
-                      buildPermissionIcon(
-                        client.recording,
-                        Icons.videocam_rounded,
-                        (enabled) {
-                          bind.cmSwitchPermission(
-                              connId: client.id,
-                              name: "recording",
-                              enabled: enabled);
-                          setState(() {
-                            client.recording = enabled;
-                          });
-                        },
-                        translate('Enable recording session'),
-                        canModify: canModifyPermission,
-                      ),
+                      if (!aufnahmeFest)
+                        buildPermissionIcon(
+                          client.recording,
+                          Icons.videocam_rounded,
+                          (enabled) {
+                            bind.cmSwitchPermission(
+                                connId: client.id,
+                                name: "recording",
+                                enabled: enabled);
+                            setState(() {
+                              client.recording = enabled;
+                            });
+                          },
+                          translate('Enable recording session'),
+                          canModify: canModifyPermission,
+                        ),
                       // only windows support block input
                       if (isWindows)
                         buildPermissionIcon(

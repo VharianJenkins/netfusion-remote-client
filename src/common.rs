@@ -2615,6 +2615,22 @@ pub(crate) fn apply_netfusion_windows_role(installed: bool) {
         .insert("allow-hide-cm".to_owned(), "N".to_owned());
     disable_lan_discovery();
     disable_direct_access();
+    disable_recording();
+}
+
+/// Datenschutz: NetFusion Remote zeichnet Sitzungen nicht auf. `permission` in
+/// src/server/connection.rs verweigert die Aufnahme zusätzlich, auch wenn der Server sie erlaubt.
+#[cfg(any(windows, target_os = "android", test))]
+fn disable_recording() {
+    let mut overwrite = config::OVERWRITE_SETTINGS.write().unwrap();
+    for key in [keys::OPTION_ENABLE_RECORD_SESSION, keys::OPTION_ALLOW_AUTO_RECORD_INCOMING] {
+        overwrite.insert(key.to_owned(), "N".to_owned());
+    }
+    drop(overwrite);
+    config::OVERWRITE_LOCAL_SETTINGS
+        .write()
+        .unwrap()
+        .insert(keys::OPTION_ALLOW_AUTO_RECORD_OUTGOING.to_owned(), "N".to_owned());
 }
 
 /// Eingehende Verbindungen kommen nur über den eigenen Server. Ausgehende
@@ -2656,6 +2672,7 @@ pub(crate) fn apply_netfusion_android_role(technician: bool) {
         if technician { "outgoing" } else { "incoming" }.to_owned(),
     );
     disable_direct_access();
+    disable_recording();
     if technician {
         return;
     }
@@ -3701,7 +3718,7 @@ mod tests {
 }
 
 #[cfg(test)]
-mod netfusion_tests {
+pub(crate) mod netfusion_tests {
     use super::*;
 
     // Läuft in einem eigenen Prozess, weil Vorgaben und Umgebung für den ganzen Prozess gelten.
@@ -3831,7 +3848,7 @@ mod netfusion_tests {
         }
     }
 
-    fn run_as_child(var: &str, name: &str) {
+    pub(crate) fn run_as_child(var: &str, name: &str) {
         let out = std::process::Command::new(std::env::current_exe().unwrap())
             .args(["--exact", name, "--nocapture"])
             .env(var, "1")

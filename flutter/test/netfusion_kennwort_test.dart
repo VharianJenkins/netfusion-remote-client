@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
+import 'package:flutter_hbb/desktop/pages/server_page.dart';
 import 'package:flutter_hbb/generated_bridge.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/server_model.dart';
@@ -11,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 class _Binding extends Fake implements RustdeskImpl {
   String zustand = 'N';
   String freigabemodus = '';
+  bool aufnahmeFest = true;
   final List<String> gesetzt = [];
 
   @override
@@ -42,7 +44,9 @@ class _Binding extends Fake implements RustdeskImpl {
   // Vorgabe der installierten Version, siehe apply_netfusion_windows_role
   @override
   bool mainIsOptionFixed({required String key, dynamic hint}) =>
-      key == kOptionVerificationMethod || key == kOptionDirectServer;
+      key == kOptionVerificationMethod ||
+      key == kOptionDirectServer ||
+      (aufnahmeFest && key == kOptionEnableRecordSession);
 
   @override
   String mainGetOptionSync({required String key, dynamic hint}) => '';
@@ -60,6 +64,9 @@ class _Binding extends Fake implements RustdeskImpl {
 
   @override
   Future<String> mainGetTemporaryPassword({dynamic hint}) async => '';
+
+  @override
+  String mainSupportedPrivacyModeImpls({dynamic hint}) => '[]';
 
   @override
   String mainGetBuildinOption({required String key, dynamic hint}) => '';
@@ -118,10 +125,32 @@ void main() {
 
   testWidgets('Zur Wahl stehen „Beides“ und „Nur Klick“', (tester) async {
     await zeigeKarte(tester, 'N');
-    await tester.tap(find.text('Accept sessions via both'));
+    await tester.tap(find.text('nf_access_both'));
     await tester.pumpAndSettle();
-    expect(find.text('Accept sessions via click'), findsWidgets);
-    expect(find.text('Accept sessions via password'), findsNothing);
+    expect(find.text('nf_access_click'), findsWidgets);
+    for (final art in ['password', 'click', 'both']) {
+      expect(find.text('Accept sessions via $art'), findsNothing);
+    }
+  });
+
+  testWidgets('Das Verbindungsfenster bietet keine Aufnahme an',
+      (tester) async {
+    for (final kamera in [false, true]) {
+      // Ohne die feste Vorgabe ist der Schalter da, sonst würde der Test nichts belegen
+      for (final fest in [false, true]) {
+        binding.aufnahmeFest = fest;
+        final client =
+            Client(1, true, false, kamera, 'Test', '1', true, true, true);
+        await tester.pumpWidget(MaterialApp(
+            home: Scaffold(
+                body: SizedBox(
+                    key: UniqueKey(),
+                    width: 300,
+                    child: rechteForTesting(client)))));
+        expect(find.byIcon(Icons.videocam_rounded, skipOffstage: false),
+            fest ? findsNothing : findsOneWidget);
+      }
+    }
   });
 
   testWidgets('Direkter IP-Zugriff wird nicht angeboten', (tester) async {
@@ -134,7 +163,7 @@ void main() {
     testWidgets('Einstellungen bieten kein Kennwort an, Zustand "$zustand"',
         (tester) async {
       await zeigeKarte(tester, zustand);
-      expect(find.text('Accept sessions via both'), findsOneWidget);
+      expect(find.text('nf_access_both'), findsOneWidget);
       for (final text in [
         'Set permanent password',
         'Use permanent password',
