@@ -2704,10 +2704,12 @@ pub(crate) fn apply_netfusion_android_role(technician: bool) {
         return;
     }
     // Kunden nehmen jede Verbindung selbst an, es gibt kein Kennwort. Der Zustimmungstext nennt
-    // keine Portweiterleitung, `permission` in src/server/connection.rs lehnt sie zusätzlich ab.
+    // weder Portweiterleitung noch Ton, `permission` in src/server/connection.rs lehnt beides
+    // zusätzlich ab.
     let mut overwrite = config::OVERWRITE_SETTINGS.write().unwrap();
     overwrite.insert("approve-mode".to_owned(), "click".to_owned());
     overwrite.insert(keys::OPTION_ENABLE_TUNNEL.to_owned(), "N".to_owned());
+    overwrite.insert(keys::OPTION_ENABLE_AUDIO.to_owned(), "N".to_owned());
     drop(overwrite);
     disable_lan_discovery();
     config::BUILTIN_SETTINGS

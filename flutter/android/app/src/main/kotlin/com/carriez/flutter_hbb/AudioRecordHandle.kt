@@ -55,6 +55,10 @@ class AudioRecordHandle(private var context: Context, private var isVideoStart: 
 
     @RequiresApi(Build.VERSION_CODES.M)
     fun createAudioRecorder(inVoiceCall: Boolean, mediaProjection: MediaProjection?): Boolean {
+        // NetFusion Remote: Die Kunden-App nimmt keinen Ton auf
+        if (context.getString(R.string.nf_rolle) != "techniker") {
+            return false
+        }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             return false
         }

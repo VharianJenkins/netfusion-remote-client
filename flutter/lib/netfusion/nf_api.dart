@@ -8,7 +8,7 @@ import 'package:http/http.dart' as http;
 
 /// Versionen der Zustimmungstexte. Bei Textänderungen hochzählen.
 const kNfDatenschutzVersion = '2026-12';
-const kNfZugriffVersion = '2026-12-mobil';
+const kNfZugriffVersion = '2026-12b-mobil';
 
 class NfFehler implements Exception {
   NfFehler(this.text, {this.abgemeldet = false});

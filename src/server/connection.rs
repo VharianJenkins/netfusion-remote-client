@@ -899,6 +899,7 @@ impl Connection<'_> {
                                         conn.inner.clone(), conn.can_sub_clipboard_service());
                                 }
                             } else if &name == "audio" {
+                                let enabled = enabled && !Self::audio_refused();
                                 conn.audio = enabled;
                                 conn.send_permission(Permission::Audio, enabled).await;
                                 if conn.authorized {
@@ -2879,6 +2880,9 @@ impl Connection<'_> {
         if enable_prefix_option == keys::OPTION_ENABLE_TUNNEL && config::is_incoming_only() {
             return false;
         }
+        if enable_prefix_option == keys::OPTION_ENABLE_AUDIO && Self::audio_refused() {
+            return false;
+        }
         // NetFusion Remote: Sitzungen werden nicht aufgezeichnet, siehe disable_recording
         if enable_prefix_option == keys::OPTION_ENABLE_RECORD_SESSION {
             return false;
@@ -2908,6 +2912,12 @@ impl Connection<'_> {
             }
         }
         Self::is_permission_enabled_locally(enable_prefix_option)
+    }
+
+    /// NetFusion Remote: Die Kunden-App überträgt keinen Ton und nimmt keinen Sprachanruf an, auch
+    /// wenn der Server es erlaubt. Techniker und Kunde telefonieren.
+    fn audio_refused() -> bool {
+        config::is_incoming_only()
     }
 
     /// Der Schalter im Verbindungsfenster kann die Aufnahme nur verbieten.
@@ -4249,7 +4259,10 @@ impl Connection<'_> {
                     }
                 }
                 Some(message::Union::VoiceCallRequest(request)) => {
-                    if request.is_connect {
+                    if request.is_connect && Self::audio_refused() {
+                        self.send(new_voice_call_response(request.req_timestamp, false))
+                            .await;
+                    } else if request.is_connect {
                         self.voice_call_request_timestamp = Some(
                             NonZeroI64::new(request.req_timestamp)
                                 .unwrap_or(NonZeroI64::new(get_time()).unwrap()),
@@ -7841,6 +7854,71 @@ mod test {
         assert_ne!(rt.block_on(port_forward_login_error()), REFUSED);
         crate::common::apply_netfusion_android_role(false);
         assert_eq!(rt.block_on(port_forward_login_error()), REFUSED);
+    }
+
+    // NetFusion Remote: Die Kunden-App überträgt keinen Ton und lehnt Sprachanrufe sofort ab.
+    #[test]
+    fn kunden_app_uebertraegt_keinen_ton() {
+        const CHILD: &str = "NF_TEST_TON";
+        const AUDIO: &str = keys::OPTION_ENABLE_AUDIO;
+        if std::env::var_os(CHILD).is_none() {
+            let name = "server::connection::test::kunden_app_uebertraegt_keinen_ton";
+            return crate::common::netfusion_tests::run_as_child(CHILD, name);
+        }
+        use hbb_common::{
+            protobuf::Enum, rendezvous_proto::control_permissions::Permission::audio,
+        };
+        *config::APP_NAME.write().unwrap() = format!("NetFusion-Test-{}", std::process::id());
+        assert!(Config::set_permanent_password("Schluessel-1"));
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let allowed_by_server = Some(ControlPermissions {
+            permissions: 2 << (audio.value() * 2),
+            ..Default::default()
+        });
+        let state = || {
+            Config::set_option(AUDIO.to_owned(), "Y".to_owned());
+            [
+                Connection::permission(AUDIO, &None),
+                Connection::permission(AUDIO, &allowed_by_server),
+                config::option2bool(AUDIO, &Config::get_option(AUDIO)),
+            ]
+        };
+        // Antwort auf einen Sprachanruf, None ohne Antwort: Dann wird am Gerät gefragt
+        let call = || {
+            rt.block_on(async {
+                // Ohne Bildschirm meldet die Anmeldung einen Fehler, die Sitzung beginnt trotzdem
+                let (_, mut controller) = password_login("Schluessel-1", |_| {}).await;
+                let request = msg(|m| {
+                    m.set_voice_call_request(VoiceCallRequest {
+                        req_timestamp: 7,
+                        is_connect: true,
+                        ..Default::default()
+                    })
+                });
+                controller.send(&request).await.unwrap();
+                hbb_common::timeout(2000, async {
+                    loop {
+                        let frame = controller.next().await?.ok()?;
+                        let message = Message::parse_from_bytes(&frame).unwrap();
+                        if let Some(message::Union::VoiceCallResponse(r)) = message.union {
+                            return Some((r.req_timestamp, r.accepted));
+                        }
+                    }
+                })
+                .await
+                .ok()
+                .flatten()
+            })
+        };
+        let elsewhere = (state(), call());
+        crate::common::apply_netfusion_android_role(false);
+        config::OVERWRITE_SETTINGS.write().unwrap().remove("approve-mode");
+        let customer = (state(), call());
+        if let Some(dir) = Config::file().parent() {
+            std::fs::remove_dir_all(dir).ok();
+        }
+        assert_eq!(elsewhere, ([true; 3], None));
+        assert_eq!(customer, ([false; 3], Some((7, false))));
     }
 
     // NetFusion Remote: Ein gespeicherter Freigabemodus "password" wirkt wie "Beides". Ohne
