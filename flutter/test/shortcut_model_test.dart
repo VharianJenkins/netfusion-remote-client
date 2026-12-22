@@ -305,6 +305,17 @@ void main() {
     });
   }
 
+  // NetFusion Remote: Was abgeschaltet ist, steht auch nicht in der Liste der Tastenkürzel.
+  test('hiding the screenshot entry removes its shortcut', () {
+    final binding = _ToolbarBinding();
+    platformFFI.setBindingForTesting(binding);
+    bool listed() => ShortcutModel.currentPlatformCapabilities()
+        .includeScreenshotShortcut;
+    expect(listed(), isTrue);
+    binding.option = kOptionHideToolbarScreenshot;
+    expect(listed(), isFalse);
+  });
+
   test('a fixed recording setting removes its shortcut', () {
     final binding = _ToolbarBinding();
     platformFFI.setBindingForTesting(binding);

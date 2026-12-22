@@ -287,6 +287,7 @@ fn reload_from_raw(raw: &str, platform: &str, is_wayland: bool) {
 /// Abgeschaltete Funktionen haben auch kein Tastenkürzel, siehe src/common.rs.
 fn action_disabled_by_netfusion(action: &str) -> bool {
     match action {
+        action_id::SCREENSHOT => crate::common::screenshots_disabled(),
         action_id::TOGGLE_RECORDING => crate::common::recording_disabled(),
         _ => false,
     }

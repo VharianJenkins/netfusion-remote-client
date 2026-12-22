@@ -1391,6 +1391,10 @@ impl<T: InvokeUiSession> Remote<T> {
                     }
                 }
             },
+            Data::TakeScreenshot((_, sid)) if crate::common::screenshots_disabled() => {
+                let msg = crate::common::SCREENSHOTS_DISABLED.to_owned();
+                self.handler.handle_screenshot_resp(sid, msg);
+            }
             Data::TakeScreenshot((display, sid)) => {
                 let mut msg = Message::new();
                 msg.set_screenshot_request(ScreenshotRequest {
@@ -3351,6 +3355,26 @@ mod tests {
             role();
             assert_eq!(record(), (false, false, false));
         }
+    }
+
+    // NetFusion Remote: Auch ein älteres Gerät wird nicht um ein Bildschirmfoto gebeten.
+    #[test]
+    fn techniker_bittet_nicht_um_bildschirmfotos() {
+        const CHILD: &str = "NF_TEST_TECHNIKER_BILDSCHIRMFOTOS";
+        if std::env::var_os(CHILD).is_none() {
+            let name = "client::io_loop::tests::techniker_bittet_nicht_um_bildschirmfotos";
+            return crate::common::netfusion_tests::run_as_child(CHILD, name);
+        }
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        rt.block_on(async {
+            let (mut remote, mut peer, mut far) = remote_and_peer().await;
+            let ask = || Data::TakeScreenshot((0, "nf-sid".to_owned()));
+            assert!(remote.handle_msg_from_ui(ask(), &mut peer).await);
+            assert!(arrives(&mut far).await, "ohne die Sperre kommt die Bitte an");
+            crate::common::disable_screenshots();
+            assert!(remote.handle_msg_from_ui(ask(), &mut peer).await);
+            assert!(!arrives(&mut far).await);
+        });
     }
 
     #[tokio::test]

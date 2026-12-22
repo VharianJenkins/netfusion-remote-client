@@ -2562,6 +2562,7 @@ fn apply_netfusion_branding() {
         .write()
         .unwrap()
         .insert("hide-toolbar-switch-sides".to_owned(), "Y".to_owned());
+    disable_screenshots();
     disable_foreign_stun_servers();
     #[cfg(target_os = "android")]
     {
@@ -2639,6 +2640,24 @@ pub fn recording_disabled() -> bool {
         .unwrap()
         .get(keys::OPTION_ENABLE_RECORD_SESSION)
         .map_or(false, |v| v == "N")
+}
+
+/// Antwort auf eine Bitte um ein Bildschirmfoto. Der deutsche Satz ist zugleich der Schlüssel in
+/// src/lang, damit auch ältere Versionen ihn verständlich anzeigen.
+pub const SCREENSHOTS_DISABLED: &str = "Bildschirmfotos sind in NetFusion Remote abgeschaltet.";
+
+/// Datenschutz: Das Gerät lehnt Bildschirmfotos immer ab (`ScreenshotRequest` in
+/// src/server/connection.rs). Beim Techniker entfallen Menüpunkt und Tastenkürzel, und er bittet
+/// auch ältere Geräte nicht darum.
+pub(crate) fn disable_screenshots() {
+    config::BUILTIN_SETTINGS
+        .write()
+        .unwrap()
+        .insert(keys::OPTION_HIDE_TOOLBAR_SCREENSHOT.to_owned(), "Y".to_owned());
+}
+
+pub fn screenshots_disabled() -> bool {
+    get_builtin_option(keys::OPTION_HIDE_TOOLBAR_SCREENSHOT) == "Y"
 }
 
 /// Eingehende Verbindungen kommen nur über den eigenen Server. Direkte Verbindungen des Technikers
@@ -3786,6 +3805,7 @@ pub(crate) mod netfusion_tests {
             get(&config::HARD_SETTINGS, "password") == "von-aussen",
         ];
         assert_eq!(get(&config::BUILTIN_SETTINGS, "hide-toolbar-switch-sides"), "Y");
+        assert!(screenshots_disabled());
 
         // Als installiert gilt nur der Ordner aus der Registry, nicht einer aus der Umgebung
         let dir = std::env::temp_dir().join(format!("nf-installiert-{}", std::process::id()));

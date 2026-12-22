@@ -53,6 +53,10 @@ der **AGPL-3.0**; der vollständige Quellcode aller Änderungen liegt in diesem 
     Client oder einem anderen Programm trotzdem aufzeichnen. Technisch verhindern lässt sich das nicht.
   - Ältere Versionen von NetFusion Remote haben die Sperre noch nicht. Sie greift, sobald Gerät oder
     Techniker die neue Version nutzt.
+- Keine Bildschirmfotos über die Fernwartung (`disable_screenshots` in `src/common.rs`): Das Gerät lehnt sie
+  immer ab, auch in der Kameraansicht, und der Techniker bekommt eine Meldung. Menüpunkt und Tastenkürzel sind
+  ausgeblendet, auch ältere Geräte werden nicht mehr darum gebeten. Die Grenze ist dieselbe wie bei der
+  Aufzeichnung.
 - Geräte von Kunden antworten nicht auf die Gerätesuche im lokalen Netz (`disable_lan_discovery` in
   `src/common.rs`). RustDesk nennt dort Nummer, Rechnername, Benutzername und MAC-Adresse.
 - „Seiten wechseln“ ist abgeschaltet: Jede Verbindung braucht einen Klick oder den Schlüssel des Geräts.
@@ -162,6 +166,8 @@ Einmal im Monat und nach jeder Version von RustDesk. Zuletzt geprüft am 21.12.2
      `handle_request_relay` in `src/rendezvous_mediator.rs`, `refuse_unencrypted` in `src/client.rs`)
    - keine Aufzeichnung (`disable_recording` und `recording_disabled` in `src/common.rs`, `permission` und
      `recording_after_switch` in `src/server/connection.rs`, `update_record_state` in `src/client/io_loop.rs`)
+   - keine Bildschirmfotos: `ScreenshotRequest` in `src/server/connection.rs` wird abgelehnt,
+     `disable_screenshots` in `src/common.rs`
    - Löschen entzogener Schlüssel (`nfOhneEntzogene` in `flutter/lib/netfusion/nf_api.dart`)
 5. Neue Workflows aus dem Original nach `.github/workflows-abgeschaltet/` verschieben.
 6. Die Tabelle der Sicherheitskorrekturen ergänzen, die nicht übernommenen erneut prüfen und den zuletzt geprüften Commit oben eintragen.
@@ -176,6 +182,8 @@ Vor dem Merge müssen auf dem Branch grün sein:
   `nur_passend_bemasste_bilder_werden_angenommen`, `sitzung_nur_mit_ausgehandeltem_schluessel`,
   `relay_verlangt_immer_verschluesselung`, `aufzeichnung_bleibt_aus`, `ohne_schluessel_nur_eine_meldung` und
   `portweiterleitung_nur_mit_ausgehandeltem_schluessel`
+- Bildschirmfotos: `bildschirmfotos_werden_immer_abgelehnt` in `ci.yml` und
+  `techniker_bittet_nicht_um_bildschirmfotos` in `netfusion-testbau.yml`
 - `netfusion-testbau.yml`: Tests und Bau unter Windows, darunter `bilder_der_zwischenablage_werden_geprueft`
   und `netfusion_startseite_test.dart` (Hinweistexte in der schmalen Spalte). Nur dort laufen auch
   `techniker_nimmt_nicht_auf` und `techniker_beginnt_keine_sitzung_ohne_schluessel`
