@@ -206,3 +206,22 @@ jobs:
           flutter pub get --enforce-lockfile
           git -C "$FLUTTER_ROOT" apply "$GITHUB_WORKSPACE/.github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff"
           flutter test --reporter expanded --timeout 60s
+
+  windows_oberflaeche:
+    needs: bridge
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { persist-credentials: false }
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with: { channel: stable, flutter-version: "3.24.5" }
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with: { name: bridge-artifact, path: ./ }
+      - shell: bash
+        run: |
+          cp .github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff $(dirname $(dirname $(which flutter)))
+          cd $(dirname $(dirname $(which flutter))) && git apply flutter_3.24.4_dropdown_menu_enableFilter.diff
+      - working-directory: flutter
+        run: |
+          flutter pub get --enforce-lockfile
+          flutter test --no-pub --reporter expanded --timeout 60s test/netfusion_zugang_test.dart test/netfusion_installation_test.dart test/netfusion_kennwort_test.dart test/netfusion_startseite_test.dart test/shortcut_model_test.dart

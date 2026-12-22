@@ -48,7 +48,7 @@ This file contains the declaration of all the localizable strings.
 	<String Id="MyInstallDirDlgDesktopShortcuts" Value="Create desktop icon" />
 	<String Id="MyInstallDirDlgStartMenuShortcuts" Value="Create start menu shortcuts" />
 	<String Id="MyInstallDirDlgPrinter" Value="Install RustDesk Printer" />
-	<String Id="MyInstallDirDlgPermanentAccessDe" Value="Die Installation bereitet diesen PC für den dauerhaften Zugriff vor. Ist er eingerichtet, kann sich NetFusion Systems ohne Ihre Bestätigung verbinden. Für eine einmalige Sitzung ist die Installation nicht nötig." />
-	<String Id="MyInstallDirDlgPermanentAccess" Value="Installing prepares this PC for permanent access. Once it is set up, NetFusion Systems can connect without your confirmation. Installing is not needed for a one-time session." />
+	<String Id="MyInstallDirDlgPermanentAccessDe" Value="Die Installation bereitet diesen PC für den dauerhaften Zugriff vor. Ist er eingerichtet, kann sich NetFusion Systems ohne Ihre Bestätigung verbinden. Für eine einmalige Sitzung ist die Installation nicht nötig. Der Bildschirm wird nicht als Video aufgezeichnet. Der Techniker kann einzelne Bildschirmfotos speichern." />
+	<String Id="MyInstallDirDlgPermanentAccess" Value="Installing prepares this PC for permanent access. Once it is set up, NetFusion Systems can connect without your confirmation. Installing is not needed for a one-time session. The screen is not recorded as video. The technician can save individual screenshots." />
 
 </WixLocalization>

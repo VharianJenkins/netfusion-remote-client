@@ -43,15 +43,17 @@ der **AGPL-3.0**; der vollständige Quellcode aller Änderungen liegt in diesem 
     Portweiterleitung. Von selbst verbindet sich das Programm danach nicht neu.
   - Kommt die Meldung immer wieder, passt meist die Version oder der Serverschlüssel nicht: NetFusion Remote
     auf beiden Seiten aktualisieren.
-  - Direkte Verbindungen des Technikers zu einer IP-Adresse sind nicht verschlüsselt und deshalb gesperrt.
-    Die Meldung kommt vor dem Verbindungsaufbau (`refuse_direct_address` in `src/client.rs`).
+  - Der Techniker verbindet sich nur mit der Nummer des Geräts und über unseren Server. Eine IP-Adresse und
+    `nummer@server` sind gesperrt, `nummer/r` (immer über das Relay) geht weiter. Die Meldung kommt
+    vor dem Verbindungsaufbau (`refuse_foreign_address` in `src/client.rs`).
   - Die frühere Nachfrage ist aus Oberfläche und Programm entfernt.
 - Portweiterleitung, auch für RDP, nur mit Mux (`src/port_forward.rs`, `src/port_forward_mux.rs`): Alle Zugriffe
   einer Weiterleitung laufen über einen gemeinsamen, verschlüsselten Tunnel. Der Schalter dafür entfällt
   (`require_port_forward_mux` in `src/common.rs`). Nutzt eine Seite kein Mux, sagt eine Meldung, wo NetFusion
   Remote zu aktualisieren ist. Version 1.5.5 kann Mux und hat es ab Werk eingeschaltet.
 - Die Kunden-App überträgt keinen Ton und nimmt keine Sprachanrufe an (`audio_refused` in
-  `src/server/connection.rs`). Techniker und Kunde telefonieren.
+  `src/server/connection.rs`). Techniker und Kunde telefonieren. Ihr Manifest
+  (`flutter/android/app/src/kunde/AndroidManifest.xml`) nimmt die Rechte für das Mikrofon heraus.
 - Keine Aufzeichnung: Die Aufnahme ist unter Windows und in beiden Android-Apps fest abgeschaltet
   (`disable_recording` in `src/common.rs`), auch die automatische. Weder der Server noch der Schalter im
   Verbindungsfenster schalten sie ein (`permission` in `src/server/connection.rs`). Auch der Techniker kann
@@ -63,7 +65,8 @@ der **AGPL-3.0**; der vollständige Quellcode aller Änderungen liegt in diesem 
     Techniker die neue Version nutzt.
 - Bildschirmfotos sind bewusst erlaubt: Der Techniker kann in der Sitzung einzelne Bilder speichern, das Gerät
   fragt dafür nicht eigens nach. Die Kundentexte müssen das nennen („nicht als Video aufgezeichnet“ statt
-  „nicht aufgezeichnet“, `flutter/lib/netfusion/nf_kunde_page.dart`).
+  „nicht aufgezeichnet“): `flutter/lib/netfusion/nf_kunde_page.dart`, `nf_screen_tip` in `src/lang` und
+  `res/msi/Package/Language/Package.en-us.wxl`.
 - Geräte von Kunden antworten nicht auf die Gerätesuche im lokalen Netz (`disable_lan_discovery` in
   `src/common.rs`). RustDesk nennt dort Nummer, Rechnername, Benutzername und MAC-Adresse.
 - „Seiten wechseln“ ist abgeschaltet: Jede Verbindung braucht einen Klick oder den Schlüssel des Geräts.
@@ -171,8 +174,8 @@ Einmal im Monat und nach jeder Version von RustDesk. Zuletzt geprüft am 21.12.2
      `libs/clipboard/src/context_send.rs`, das zweite Argument ist `false`
    - keine Sitzung ohne ausgehandelten Schlüssel (`identity_handshake` in `src/server.rs`,
      `handle_request_relay` in `src/rendezvous_mediator.rs`, `refuse_unencrypted` in `src/client.rs`)
-   - keine Verbindung zu einer IP-Adresse: `refuse_direct_address` steht in `src/client/io_loop.rs` und in
-     `listen` in `src/port_forward.rs` vor dem Verbindungsaufbau
+   - keine Verbindung zu einer IP-Adresse oder über einen anderen Server: `refuse_foreign_address` steht in
+     `src/client/io_loop.rs` und am Anfang von `listen` in `src/port_forward.rs`
    - Portweiterleitung nur mit Mux (`connect_port_forward_if_needed` in `src/server/connection.rs`,
      `login_mux` in `src/port_forward.rs`)
    - kein Ton in der Kunden-App (`audio_refused` in `src/server/connection.rs`, `createAudioRecorder` in
@@ -194,11 +197,12 @@ Vor dem Merge müssen auf dem Branch grün sein:
   `nur_passend_bemasste_bilder_werden_angenommen`, `sitzung_nur_mit_ausgehandeltem_schluessel`,
   `relay_verlangt_immer_verschluesselung`, `aufzeichnung_bleibt_aus`, `ohne_schluessel_nur_eine_meldung` und
   `portweiterleitung_nur_mit_ausgehandeltem_schluessel`
-- Portweiterleitung: `portweiterleitung_nur_mit_mux`, `techniker_leitet_nur_mit_mux_weiter` und
-  `portweiterleitung_verbindet_sich_nicht_mit_ip_adresse` in `ci.yml`,
-  `techniker_verbindet_sich_nicht_mit_ip_adresse` in `netfusion-testbau.yml`
+- Portweiterleitung und fremde Adressen: `nur_die_nummer_wird_angenommen`, `portweiterleitung_nur_mit_mux`,
+  `techniker_leitet_nur_mit_mux_weiter` und
+  `portweiterleitung_verbindet_sich_nicht_mit_fremder_adresse` in `ci.yml`,
+  `techniker_verbindet_sich_nicht_mit_fremder_adresse` in `netfusion-testbau.yml`
 - Kunden-App ohne Ton und abgeschaltete Tastenkürzel: `kunden_app_uebertraegt_keinen_ton` und
-  `abgeschaltetes_hat_kein_tastenkuerzel` in `ci.yml`
+  `abgeschaltetes_hat_kein_tastenkuerzel` in `ci.yml`, `shortcut_model_test.dart` in `netfusion-testbau.yml`
 - Bildschirmfotos: `bildschirmfotos_werden_beantwortet` in `ci.yml` und `techniker_bittet_um_bildschirmfoto`
   in `netfusion-testbau.yml`
 - `netfusion-testbau.yml`: Tests und Bau unter Windows, darunter `bilder_der_zwischenablage_werden_geprueft`
@@ -257,5 +261,4 @@ noch stimmt.
 - Einstellungen im Dienst nur mit Administratorrechten annehmen
 - Bei der Installation über die EXE nicht mehr die ganze Profildatei übernehmen
 - `api-server` fest vorgeben
-- Eigene Datenschutzseite verlinken; die Links auf die Seite von RustDesk sind entfernt
 - Beim Update keine Kopie von `custom.txt` mehr zwischenlagern

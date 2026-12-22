@@ -93,6 +93,10 @@ android {
     sourceSets {
         main.java.srcDirs += 'src/main/kotlin'
         main.res.srcDirs += "src/${nfRolle}/res"
+        // Die Kunden-App überträgt keinen Ton und braucht die Rechte dafür nicht
+        if (nfRolle == 'kunde') {
+            release.manifest.srcFile 'src/kunde/AndroidManifest.xml'
+        }
 
         main.proto.srcDirs += '../../../libs/base/protos'
         main.proto.includes += "message.proto"

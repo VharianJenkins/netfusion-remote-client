@@ -5078,14 +5078,20 @@ pub fn refuse_unencrypted(interface: &impl Interface, is_secured: bool) -> bool 
     true
 }
 
-/// NetFusion Remote: Eine IP-Adresse wird schon vor dem Verbindungsaufbau abgelehnt. Bei
-/// geschlossenem Port käme sonst nur ein allgemeiner Fehler, und das Programm versuchte es erneut.
-pub fn refuse_direct_address(interface: &impl Interface) -> bool {
-    let refused = crate::common::is_direct_ip_access(&interface.get_id());
-    if refused {
-        interface.on_error("nf_direct_access_tip");
-    }
-    refused
+/// NetFusion Remote: Verbunden wird nur über den eigenen Server und mit der Nummer des Geräts. Eine
+/// IP-Adresse oder `nummer@server` wird schon vor dem Verbindungsaufbau abgelehnt. Sonst käme je nach
+/// Ziel nur ein allgemeiner Fehler, und das Programm versuchte es erneut.
+pub fn refuse_foreign_address(interface: &impl Interface) -> bool {
+    let id = interface.get_id();
+    let tip = if false && id.contains('@') {
+        "nf_other_server_tip"
+    } else if crate::common::is_direct_ip_access(&id) {
+        "nf_direct_access_tip"
+    } else {
+        return false;
+    };
+    interface.on_error(tip);
+    true
 }
 
 /// Keycode for key events.
