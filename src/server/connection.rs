@@ -3205,11 +3205,8 @@ impl Connection<'_> {
                 crate::get_builtin_option(keys::OPTION_ALLOW_LOGON_SCREEN_PASSWORD) == "Y"
                     && is_logon();
 
-            // NetFusion Remote: "password" wirkt wie "Beides". Sonst käme ohne Schlüssel niemand
-            // hinein, auch nicht mit Zustimmung am Gerät.
-            let click_only = password::approve_mode() == ApproveMode::Click;
-            if (click_only && !allow_logon_screen_password)
-                || !click_only && !password::has_valid_password()
+            if (password::approve_mode() == ApproveMode::Click && !allow_logon_screen_password)
+                || password::approve_mode() == ApproveMode::Both && !password::has_valid_password()
             {
                 #[cfg(not(any(target_os = "android", target_os = "ios")))]
                 if should_use_terminal_os_login_scope(self.terminal, &lr.os_login.username) {

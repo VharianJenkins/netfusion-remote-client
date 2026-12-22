@@ -7,7 +7,6 @@ import 'package:flutter_hbb/main.dart';
 import 'package:flutter_hbb/mobile/pages/settings_page.dart';
 import 'package:flutter_hbb/models/chat_model.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
-import 'package:flutter_hbb/netfusion/nf_zugang.dart';
 import 'package:get/get.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -94,8 +93,8 @@ class ServerModel with ChangeNotifier {
   /// 'Y' oder 'N', leer, solange der Server nicht geantwortet hat.
   String get permanentPasswordState => _permanentPasswordState;
 
-  /// Für die Startseite und die Karte „Zugang“ in den Einstellungen. Fragt nach der ersten Antwort
-  /// seltener, jede Abfrage öffnet eine eigene Verbindung zum Server. [sofort] fragt in jedem Fall.
+  /// Nur für die Startseite. Fragt nach der ersten Antwort seltener, jede Abfrage öffnet
+  /// eine eigene Verbindung zum Server.
   updatePermanentPasswordState({bool sofort = false}) async {
     if (!sofort &&
         _permanentPasswordState.isNotEmpty &&
@@ -259,8 +258,7 @@ class ServerModel with ChangeNotifier {
         await bind.mainGetOption(key: kOptionVerificationMethod);
     final temporaryPasswordLength =
         await bind.mainGetOption(key: "temporary-password-length");
-    final approveMode =
-        nfFreigabemodus(await bind.mainGetOption(key: kOptionApproveMode));
+    final approveMode = await bind.mainGetOption(key: kOptionApproveMode);
     final numericOneTimePassword =
         await mainGetBoolOption(kOptionAllowNumericOneTimePassword);
     /*

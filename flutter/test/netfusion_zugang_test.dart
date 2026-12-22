@@ -49,18 +49,11 @@ void main() {
   });
 
   test('installiert: Text folgt dem festen Kennwort', () {
-    // Auch ein gespeichertes „Kennwort“: Ohne Schlüssel wird am Gerät gefragt
-    for (final modus in ['', nfFreigabemodus('password')]) {
+    for (final modus in ['', 'password']) {
       expect(hinweis(approveMode: modus, kennwort: 'Y'), 'nf_unattended_tip');
       expect(hinweis(approveMode: modus, kennwort: 'N'), 'nf_click_only_tip');
       expect(hinweis(approveMode: modus), 'nf_unattended_unknown_tip');
     }
-  });
-
-  test('Freigabemodus: „Kennwort“ gilt als „Beides“, „Klick“ bleibt', () {
-    expect(nfFreigabemodus('password'), '');
-    expect(nfFreigabemodus('click'), 'click');
-    expect(nfFreigabemodus(''), '');
   });
 
   test('installiert, nur per Klick: Kennwort spielt keine Rolle', () {
