@@ -316,6 +316,16 @@ void main() {
     expect(listed(), isFalse);
   });
 
+  test('hiding the switch sides entry removes its shortcut', () {
+    final binding = _ToolbarBinding();
+    platformFFI.setBindingForTesting(binding);
+    bool listed() => ShortcutModel.currentPlatformCapabilities()
+        .includeSwitchSidesShortcut;
+    expect(listed(), isTrue);
+    binding.option = kOptionHideToolbarSwitchSides;
+    expect(listed(), isFalse);
+  });
+
   test('a fixed recording setting removes its shortcut', () {
     final binding = _ToolbarBinding();
     platformFFI.setBindingForTesting(binding);

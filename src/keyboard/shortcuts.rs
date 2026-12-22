@@ -289,6 +289,9 @@ fn action_disabled_by_netfusion(action: &str) -> bool {
     match action {
         action_id::SCREENSHOT => crate::common::screenshots_disabled(),
         action_id::TOGGLE_RECORDING => crate::common::recording_disabled(),
+        action_id::SWITCH_SIDES => {
+            crate::get_builtin_option(base::config::keys::OPTION_HIDE_TOOLBAR_SWITCH_SIDES) == "Y"
+        }
         _ => false,
     }
 }
@@ -1263,6 +1266,29 @@ mod tests {
         assert!(!release_consumed, "the original keyup must still reach the peer");
         assert_eq!(release_events.len(), 1);
         assert!(!release_events[0].down);
+    }
+
+    // NetFusion Remote: Was abgeschaltet ist, löst auch kein gespeichertes Tastenkürzel aus.
+    #[test]
+    fn abgeschaltetes_hat_kein_tastenkuerzel() {
+        const CHILD: &str = "NF_TEST_TASTENKUERZEL";
+        if std::env::var_os(CHILD).is_none() {
+            let name = "keyboard::shortcuts::tests::abgeschaltetes_hat_kein_tastenkuerzel";
+            return crate::common::netfusion_tests::run_as_child(CHILD, name);
+        }
+        let active = || {
+            reload_from_raw(r#"{"enabled":true,"bindings":[
+                {"action":"screenshot","mods":["alt"],"key":"p"},
+                {"action":"toggle_recording","mods":["alt"],"key":"r"},
+                {"action":"switch_sides","mods":["alt"],"key":"s"},
+                {"action":"toggle_mute","mods":["alt"],"key":"m"}]}"#, "windows", false);
+            let bindings = CACHE.read().unwrap().clone();
+            bindings.bindings.iter().map(|b| b.action.clone()).collect::<Vec<_>>()
+        };
+        assert_eq!(active().len(), 4);
+        crate::common::load_custom_client();
+        crate::common::apply_netfusion_windows_role(true);
+        assert_eq!(active(), [action_id::TOGGLE_MUTE]);
     }
 
     #[cfg(feature = "flutter")]
