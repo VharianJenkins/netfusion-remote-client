@@ -7952,6 +7952,8 @@ mod test {
                 config::option2bool(RECORD, &Config::get_option(RECORD)),
                 crate::server::video_service::records_incoming(),
                 LocalConfig::get_bool_option(OUTGOING),
+                !crate::common::recording_disabled(),
+                LocalConfig::get_option(keys::OPTION_HIDE_RECORDING_BUTTON) != "Y",
             ]
         };
         let mut results = Vec::new();
@@ -7959,6 +7961,7 @@ mod test {
             (|| apply_netfusion_windows_role(false)) as fn(),
             || apply_netfusion_windows_role(true),
             || apply_netfusion_android_role(false),
+            || apply_netfusion_android_role(true),
         ] {
             config::OVERWRITE_SETTINGS.write().unwrap().clear();
             config::OVERWRITE_LOCAL_SETTINGS.write().unwrap().clear();
@@ -7973,7 +7976,7 @@ mod test {
         if let Some(dir) = Config::file().parent() {
             std::fs::remove_dir_all(dir).ok();
         }
-        assert_eq!(results, [([false; 6], [false; 6]); 3]);
+        assert_eq!(results, [([false; 8], [false; 8]); 4]);
     }
 
     // NetFusion Remote: Ohne ausgehandelten Schlüssel beginnt keine Sitzung. Passt der beim Server

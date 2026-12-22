@@ -2627,10 +2627,18 @@ fn disable_recording() {
         overwrite.insert(key.to_owned(), "N".to_owned());
     }
     drop(overwrite);
-    config::OVERWRITE_LOCAL_SETTINGS
-        .write()
+    let mut overwrite = config::OVERWRITE_LOCAL_SETTINGS.write().unwrap();
+    overwrite.insert(keys::OPTION_ALLOW_AUTO_RECORD_OUTGOING.to_owned(), "N".to_owned());
+    overwrite.insert(keys::OPTION_HIDE_RECORDING_BUTTON.to_owned(), "Y".to_owned());
+}
+
+/// Gilt auch für den Techniker, wenn ein älteres Gerät die Aufnahme noch erlaubt.
+pub fn recording_disabled() -> bool {
+    config::OVERWRITE_SETTINGS
+        .read()
         .unwrap()
-        .insert(keys::OPTION_ALLOW_AUTO_RECORD_OUTGOING.to_owned(), "N".to_owned());
+        .get(keys::OPTION_ENABLE_RECORD_SESSION)
+        .map_or(false, |v| v == "N")
 }
 
 /// Eingehende Verbindungen kommen nur über den eigenen Server. Ausgehende

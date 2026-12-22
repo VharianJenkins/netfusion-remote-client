@@ -44,6 +44,9 @@ class _ChatBinding extends Fake implements RustdeskImpl {
 
 class _ToolbarBinding extends _ChatBinding {
   String option = '';
+  String fixed = '';
+  @override
+  bool mainIsOptionFixed({required String key, dynamic hint}) => key == fixed;
   int voiceCallRequests = 0;
   @override
   Future<void> sessionRequestVoiceCall(
@@ -54,6 +57,8 @@ class _ToolbarBinding extends _ChatBinding {
   @override
   String mainGetBuildinOption({required String key, dynamic hint}) =>
       key == option ? 'Y' : '';
+  @override
+  bool mainCurrentIsWayland({dynamic hint}) => false;
   @override
   bool isDisableAccount({dynamic hint}) => false;
   @override
@@ -86,6 +91,9 @@ class _Chat extends ChatModel {
 class _LegacyBinding extends _ChatBinding {
   @override
   String mainGetBuildinOption({required String key, dynamic hint}) => '';
+
+  @override
+  bool mainIsOptionFixed({required String key, dynamic hint}) => false;
 
   final keys = <(String, bool, bool)>[];
 
@@ -296,6 +304,16 @@ void main() {
       }
     });
   }
+
+  test('a fixed recording setting removes its shortcut', () {
+    final binding = _ToolbarBinding();
+    platformFFI.setBindingForTesting(binding);
+    bool listed() =>
+        ShortcutModel.currentPlatformCapabilities().includeRecordingShortcut;
+    expect(listed(), isTrue);
+    binding.fixed = kOptionEnableRecordSession;
+    expect(listed(), isFalse);
+  });
 
   for (final (option, action) in [
     (kOptionHideToolbarDisplaySettings, kShortcutActionToggleMute),

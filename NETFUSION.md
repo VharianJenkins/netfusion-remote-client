@@ -40,11 +40,13 @@ der **AGPL-3.0**; der vollständige Quellcode aller Änderungen liegt in diesem 
   meldet seinen Schlüssel von selbst neu an. Der nächste Versuch nach etwa 15 Sekunden gelingt dann.
 - Keine Aufzeichnung: Die Aufnahme ist unter Windows und in beiden Android-Apps fest abgeschaltet
   (`disable_recording` in `src/common.rs`), auch die automatische. Weder der Server noch der Schalter im
-  Verbindungsfenster schalten sie ein (`permission` in `src/server/connection.rs`). Der Techniker sieht dann
-  keinen Aufnahmeknopf.
+  Verbindungsfenster schalten sie ein (`permission` in `src/server/connection.rs`). Auch der Techniker kann
+  nicht aufnehmen, selbst wenn ein Gerät mit einer älteren Version es noch erlaubt (`recording_disabled`).
+  Knopf und Tastenkürzel sind ausgeblendet.
   - Grenze: Die Sperre wirkt über unseren Client. Wer das Bild empfängt, könnte es mit einem veränderten
     Client oder einem anderen Programm trotzdem aufzeichnen. Technisch verhindern lässt sich das nicht.
-  - Geräte mit einer älteren Version von NetFusion Remote haben die Sperre noch nicht.
+  - Ältere Versionen von NetFusion Remote haben die Sperre noch nicht. Sie greift, sobald Gerät oder
+    Techniker die neue Version nutzt.
 - Geräte von Kunden antworten nicht auf die Gerätesuche im lokalen Netz (`disable_lan_discovery` in
   `src/common.rs`). RustDesk nennt dort Nummer, Rechnername, Benutzername und MAC-Adresse.
 - „Seiten wechseln“ ist abgeschaltet: Jede Verbindung braucht einen Klick oder den Schlüssel des Geräts.
@@ -152,8 +154,8 @@ Einmal im Monat und nach jeder Version von RustDesk. Zuletzt geprüft am 21.12.2
      `libs/clipboard/src/context_send.rs`, das zweite Argument ist `false`
    - keine Sitzung ohne ausgehandelten Schlüssel (`identity_handshake` in `src/server.rs`,
      `handle_request_relay` in `src/rendezvous_mediator.rs`)
-   - keine Aufzeichnung (`disable_recording`, `permission` und `recording_after_switch` in
-     `src/server/connection.rs`)
+   - keine Aufzeichnung (`disable_recording` und `recording_disabled` in `src/common.rs`, `permission` und
+     `recording_after_switch` in `src/server/connection.rs`, `update_record_state` in `src/client/io_loop.rs`)
    - Löschen entzogener Schlüssel (`nfOhneEntzogene` in `flutter/lib/netfusion/nf_api.dart`)
 5. Neue Workflows aus dem Original nach `.github/workflows-abgeschaltet/` verschieben.
 6. Die Tabelle der Sicherheitskorrekturen ergänzen, die nicht übernommenen erneut prüfen und den zuletzt geprüften Commit oben eintragen.
@@ -167,7 +169,8 @@ Vor dem Merge müssen auf dem Branch grün sein:
   `freigabemodus_kennwort_wirkt_wie_beides`, `nur_bekannte_sonderformate_werden_angenommen`,
   `nur_passend_bemasste_bilder_werden_angenommen`, `sitzung_nur_mit_ausgehandeltem_schluessel`,
   `relay_verlangt_immer_verschluesselung` und `aufzeichnung_bleibt_aus`
-- `netfusion-testbau.yml`: Tests und Bau unter Windows, darunter `bilder_der_zwischenablage_werden_geprueft`
+- `netfusion-testbau.yml`: Tests und Bau unter Windows, darunter `bilder_der_zwischenablage_werden_geprueft`.
+  Nur dort läuft auch `techniker_nimmt_nicht_auf`
 - `netfusion-android.yml`: alle Flutter-Tests, darunter `netfusion_test.dart`, und beide Apps
 
 Danach mit dem neuen Bau die Verbindungstests von Assistent, Konsole und Apps wiederholen. Erst

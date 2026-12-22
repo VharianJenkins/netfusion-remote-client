@@ -230,7 +230,8 @@ class ShortcutModel {
       includeToolbarShortcut: desktopLayout,
       includeCloseTabShortcut: isDesktop,
       includeSwitchSidesShortcut: isDesktop,
-      includeRecordingShortcut: !isWeb && !isIOS,
+      includeRecordingShortcut:
+          !isWeb && !isIOS && !isOptionFixed(kOptionEnableRecordSession),
       includeResetCanvasShortcut: isMobile,
       includePinToolbarShortcut: desktopLayout,
       includeViewModeShortcut: true,

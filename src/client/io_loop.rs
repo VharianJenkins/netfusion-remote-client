@@ -2352,9 +2352,10 @@ impl<T: InvokeUiSession> Remote<T> {
                                 self.handler.set_permission("restart", p.enabled);
                             }
                             Ok(Permission::Recording) => {
-                                self.handler.lc.write().unwrap().record_permission = p.enabled;
+                                let enabled = p.enabled && !crate::common::recording_disabled();
+                                self.handler.lc.write().unwrap().record_permission = enabled;
                                 self.update_record_state();
-                                self.handler.set_permission("recording", p.enabled);
+                                self.handler.set_permission("recording", enabled);
                             }
                             Ok(Permission::BlockInput) => {
                                 self.handler.set_permission("block_input", p.enabled);
@@ -2985,7 +2986,8 @@ impl<T: InvokeUiSession> Remote<T> {
 
     fn update_record_state(&mut self) {
         // state
-        let permission = self.handler.lc.read().unwrap().record_permission;
+        let permission = self.handler.lc.read().unwrap().record_permission
+            && !crate::common::recording_disabled();
         if !permission {
             self.handler.lc.write().unwrap().record_state = false;
         }
@@ -3277,6 +3279,50 @@ mod tests {
             arrives(&mut far).await,
             "a clipboard after the login was held back"
         );
+    }
+
+    // NetFusion Remote: Der Techniker nimmt nicht auf, auch wenn ein älteres Gerät es erlaubt.
+    #[test]
+    fn techniker_nimmt_nicht_auf() {
+        const CHILD: &str = "NF_TEST_TECHNIKER_AUFNAHME";
+        if std::env::var_os(CHILD).is_none() {
+            let name = "client::io_loop::tests::techniker_nimmt_nicht_auf";
+            return crate::common::netfusion_tests::run_as_child(CHILD, name);
+        }
+        use crate::common::{apply_netfusion_android_role, apply_netfusion_windows_role};
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        // Ob die Aufnahme läuft und ob das Gerät davon erfährt
+        let record = || {
+            rt.block_on(async {
+                let (mut remote, mut peer, mut far) = remote_and_peer().await;
+                let mut misc = Misc::new();
+                misc.set_permission_info(PermissionInfo {
+                    permission: Permission::Recording.into(),
+                    enabled: true,
+                    ..Default::default()
+                });
+                let mut allowed = Message::new();
+                allowed.set_misc(misc);
+                let allowed = allowed.write_to_bytes().unwrap();
+                assert!(remote.handle_msg_from_peer(&allowed, &mut peer).await);
+                assert!(remote.handle_msg_from_ui(Data::RecordScreen(true), &mut peer).await);
+                while let Ok(data) = remote.receiver.try_recv() {
+                    assert!(remote.handle_msg_from_ui(data, &mut peer).await);
+                }
+                let state = remote.handler.lc.read().unwrap().record_state;
+                (state, remote.last_record_state, arrives(&mut far).await)
+            })
+        };
+        assert_eq!(record(), (true, true, true), "ohne die Sperre");
+        for role in [
+            (|| apply_netfusion_windows_role(false)) as fn(),
+            || apply_netfusion_windows_role(true),
+            || apply_netfusion_android_role(true),
+        ] {
+            config::OVERWRITE_SETTINGS.write().unwrap().clear();
+            role();
+            assert_eq!(record(), (false, false, false));
+        }
     }
 
     #[tokio::test]
