@@ -103,7 +103,7 @@ void main() {
     await _zeigeSeite(tester, _Binding(texte: {...kurz, 'nf_install_tip': text}));
     final hinweis = tester.getRect(find.text(text));
     final knopf = tester.getRect(find
-        .ancestor(of: find.text('b'), matching: find.byType(ElevatedButton)));
+        .ancestor(of: find.text('b'), matching: find.bySubtype<ElevatedButton>()));
     debugPrint('Hinweis $hinweis, Knopf $knopf');
     expect(knopf.bottom, lessThanOrEqualTo(600 - 28));
   }, variant: _windows, skip: !schrift.existsSync());
