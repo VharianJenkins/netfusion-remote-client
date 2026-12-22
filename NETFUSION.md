@@ -16,10 +16,13 @@ der **AGPL-3.0**; der vollständige Quellcode aller Änderungen liegt in diesem 
   Einmalkennwort gibt es in beiden Versionen nicht.
   - Portable Version: nimmt Verbindungen nur per Klick am Gerät an.
   - Installierte Version: Mit festem Kennwort (Schlüssel des Geräts) verbindet sich der Techniker ohne
-    Klick. Ohne Schlüssel geht es nur per Klick.
+    Klick. Ohne Schlüssel geht es nur per Klick. Der Kunde kann auch mit Schlüssel „nur per Klick“ wählen.
+    Den Freigabemodus „Kennwort“ gibt es nicht mehr. Ist er noch gespeichert oder kommt er vom Server, wirkt
+    er wie „Beides“.
   - Den Schlüssel setzt nur der Assistent (`--password` mit Administratorrechten). In der Oberfläche lässt
     er sich nicht setzen oder ändern, damit kein Anrufer den Kunden dazu überreden kann. Der Kunde kann den
-    dauerhaften Zugriff unter *Einstellungen → Sicherheit* beenden.
+    dauerhaften Zugriff unter *Einstellungen → Sicherheit* beenden. Dazu muss er die Einstellungen mit
+    Administratorrechten oder der Entsperr-PIN freischalten.
   - Das Verbindungsfenster lässt sich nicht verstecken.
   - Läuft auf dem PC der installierte Dienst, nimmt er die Verbindungen an, auch während die portable
     Version offen ist. Er gibt ihr keine Auskunft über seine Einstellungen. Sie weist deshalb nur darauf
@@ -28,6 +31,10 @@ der **AGPL-3.0**; der vollständige Quellcode aller Änderungen liegt in diesem 
   - Ein festes Kennwort aus dem Benutzerprofil wird bei der Installation nicht in den Dienst übernommen.
   - Feste Kennwörter, die schon im Dienst stehen, bleiben bei einem Update gültig. Deshalb nach dem
     Update den Schlüssel jedes Geräts neu setzen.
+- Der direkte IP-Zugriff ist unter Windows und in beiden Android-Apps fest abgeschaltet
+  (`disable_direct_access` in `src/common.rs`). Eingehende Verbindungen kommen nur über den eigenen Server.
+- Zwischenablage: Von der Gegenseite werden nur bekannte Sonderformate angenommen (`accepts` in
+  `src/clipboard.rs`).
 - Geräte von Kunden antworten nicht auf die Gerätesuche im lokalen Netz (`disable_lan_discovery` in
   `src/common.rs`). RustDesk nennt dort Nummer, Rechnername, Benutzername und MAC-Adresse.
 - „Seiten wechseln“ ist abgeschaltet: Jede Verbindung braucht einen Klick oder den Schlüssel des Geräts.
@@ -121,6 +128,10 @@ Einmal im Monat und nach jeder Version von RustDesk. Zuletzt geprüft am 21.12.2
    - kein `custom.txt`: `read_custom_client` darf nicht zurückkommen
    - „Seiten wechseln“ aus: `SwitchSidesResponse` in `src/server/connection.rs` wird abgelehnt
    - keine Antwort auf die Gerätesuche (`disable_lan_discovery`)
+   - kein direkter IP-Zugriff (`disable_direct_access`)
+   - Freigabemodus „Kennwort“ wirkt wie „Beides“ (Anmeldung in `src/server/connection.rs`,
+     `nfFreigabemodus` in `flutter/lib/netfusion/nf_zugang.dart`)
+   - Zwischenablage nur mit bekannten Sonderformaten (`accepts` in `src/clipboard.rs`)
    - Löschen entzogener Schlüssel (`nfOhneEntzogene` in `flutter/lib/netfusion/nf_api.dart`)
 5. Neue Workflows aus dem Original nach `.github/workflows-abgeschaltet/` verschieben.
 6. Die Tabelle der Sicherheitskorrekturen ergänzen, die nicht übernommenen erneut prüfen und den zuletzt geprüften Commit oben eintragen.
@@ -129,8 +140,9 @@ Vor dem Merge müssen auf dem Branch grün sein:
 
 - `ci.yml`: Rust-Tests, darunter `keine_fremden_stun_server`, `vorgaben_kommen_nicht_von_aussen`,
   `seitenwechsel_wird_immer_abgelehnt`, `kunden_app_lehnt_portweiterleitung_ab`,
-  `keine_antwort_auf_geraetesuche`, `festes_kennwort_setzt_nur_der_assistent` und
-  `verbindungsfenster_laesst_sich_nicht_verstecken`
+  `keine_antwort_auf_geraetesuche`, `oberflaeche_kann_festes_kennwort_nur_entfernen`,
+  `verbindungsfenster_laesst_sich_nicht_verstecken`, `direkter_ip_zugriff_bleibt_aus`,
+  `freigabemodus_kennwort_wirkt_wie_beides` und `nur_bekannte_sonderformate_werden_angenommen`
 - `netfusion-testbau.yml`: Tests und Bau unter Windows
 - `netfusion-android.yml`: alle Flutter-Tests, darunter `netfusion_test.dart`, und beide Apps
 
@@ -142,7 +154,8 @@ Danach mit dem neuen Bau die Verbindungstests von Assistent, Konsole und Apps wi
 Übernommen werden nur Korrekturen für Windows oder Android, die den Zugang, die Rechte, das Ende einer
 Sitzung, die Verschlüsselung oder bekannte Lücken in Abhängigkeiten betreffen. Alles andere (andere Systeme,
 Bedienung, Übersetzungen, neue Funktionen) bleibt bis zum nächsten Wechsel auf eine neue RustDesk-Version
-liegen. Durchgesehen sind alle 72 Commits von `689a3d0e` bis `bfd51e92`. Die Tabelle nennt jeden mit
+liegen. Befristete Ausnahme ist `arboard` (`bfd51e92`): Die Aktualisierung ist ein eigener Schritt vor der
+nächsten Veröffentlichung. Durchgesehen sind alle 72 Commits von `689a3d0e` bis `bfd51e92`. Die Tabelle nennt jeden mit
 Sicherheitsbezug, auch Grenzfälle. Die übrigen sind Bedienung, Darstellung, Übersetzung, Doku oder Bauabläufe.
 
 | Commit im Original | Inhalt | Betrifft | Übernommen | Grund |
@@ -155,12 +168,15 @@ Sicherheitsbezug, auch Grenzfälle. Die übrigen sind Bedienung, Darstellung, Ü
 | `dff642df` | Tasten loslassen, wenn das Tastaturrecht entzogen wird | Windows | ja, `bf519cff` | Rechte |
 | `15624fb6` | Tasten loslassen, wenn der Steuernde getrennt wird | Windows | ja, `f4125f37` | Ende der Sitzung |
 | `79c881d0` | Tasten auch im portablen Dienst loslassen | Windows | ja, `fc083e66` | Ende der Sitzung |
-| `bfd51e92` | `arboard`: Bild in der Zwischenablage, das mehr Daten angibt als vorhanden, wird abgelehnt; dazu Fehler bei Bildern | Windows | **nein, offen** | Die Lücke (Lesen über das Pufferende) steckt auch in unserem Stand `c7d5781f`. Auslösen kann sie laut Original nur ein Programm, das schon auf dem PC läuft, ein Absturz ist nicht bekannt. Bringt viel neuen Code für Bilder mit, deshalb einzeln übernehmen und testen |
+| `bfd51e92` | `arboard`: strengere Prüfung und Korrekturen bei Bildern in der Zwischenablage | Windows | **noch nicht** | Befristete Ausnahme: eigener Schritt vor der nächsten Veröffentlichung, weil viel neuer Code für Bilder mitkommt und einzeln getestet werden muss |
 | `2b9ff2a8` | `CustomActions.dll` im MSI signieren | Windows | nein | Die Programme sind noch nicht signiert. Pflicht, sobald signiert wird |
 | `2d5254a6` | Grenzen für die Gerätesuche im LAN | Windows, Android | nein | wirkt nur beim Suchenden, NetFusion Remote nutzt die Suche nicht |
 | `16475187` | veraltete API-Adresse beim Seitenwechsel | Windows | nein | „Seiten wechseln“ ist abgeschaltet |
 | `9795cc06` | Dateiübertragung schneller; verspätete Bestätigungen werden dabei ignoriert | Windows | nein | Tempo. Die Prüfung der Bestätigungen gehört zur neuen Leseschleife |
 | `536249f4` | WebRTC nach einem Netzwerkfehler weiter lesen | Windows | nein | Verfügbarkeit, WebRTC ist abgeschaltet |
+| `c3fe5efc` | Privatmodus: virtuellen Bildschirm beim Start der Aufnahme melden | Windows | nein | Anzeige beim Steuernden, der Schutz des Bildschirms ändert sich nicht |
+| `f8c0e742` | Privatmodus: Auflösung des virtuellen Bildschirms anpassen | Windows | nein | Darstellung |
+| `d5cec7d4` | Kameraansicht greift nicht mehr in die Tastatur des Steuernden ein | Windows (Steuernder) | nein | Bedienung, betrifft Akzenttasten in anderen Programmen |
 | `895e5bfb` | rechte Alt-Taste beim Verlassen der Sitzung loslassen | Windows (Steuernder) | nein | Bedienung, nur mit Eingabequelle 2 und im Web |
 | `65131e61` | AltGr im Web-Client loslassen | keins von beiden | nein | nur Web |
 | `431aea0c` | Anmeldekennwort nur am Anmelde- oder Sperrbildschirm eintippen | Linux-Ziele | nein | Ziele von NetFusion Remote sind Windows und Android |
