@@ -95,8 +95,10 @@ class ServerModel with ChangeNotifier {
 
   /// Nur für die Startseite. Fragt nach der ersten Antwort seltener, jede Abfrage öffnet
   /// eine eigene Verbindung zum Server.
-  updatePermanentPasswordState() async {
-    if (_permanentPasswordState.isNotEmpty && ++_permanentPasswordTick < 5) {
+  updatePermanentPasswordState({bool sofort = false}) async {
+    if (!sofort &&
+        _permanentPasswordState.isNotEmpty &&
+        ++_permanentPasswordTick < 5) {
       return;
     }
     _permanentPasswordTick = 0;

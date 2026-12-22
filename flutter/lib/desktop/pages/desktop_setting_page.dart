@@ -1018,6 +1018,11 @@ enum _AccessMode {
   view,
 }
 
+/// Karte „Passwort“ mit entsperrten Einstellungen
+@visibleForTesting
+Widget kennwortKarteForTesting() => Builder(
+    builder: (context) => (_SafetyState()..locked = false).password(context));
+
 class _Safety extends StatefulWidget {
   const _Safety({Key? key}) : super(key: key);
 

@@ -3876,6 +3876,81 @@ mod netfusion_tests {
         assert!(!approve_fixed);
     }
 
+    // Der Dienst läuft hier wirklich, unter eigenem Namen und mit eigenen Dateien.
+    #[test]
+    fn festes_kennwort_setzt_nur_der_assistent() {
+        const CHILD: &str = "NF_TEST_KENNWORT";
+        if std::env::var_os(CHILD).is_none() {
+            let name = "common::netfusion_tests::festes_kennwort_setzt_nur_der_assistent";
+            return run_as_child(CHILD, name);
+        }
+        use crate::ui_interface::set_permanent_password_with_result as in_der_oberflaeche;
+        *config::APP_NAME.write().unwrap() = format!("NetFusion-Test-{}", std::process::id());
+        apply_netfusion_windows_role(true);
+        std::thread::spawn(|| crate::ipc::start(""));
+        let gesetzt = || crate::ipc::get_config("permanent-password-set").ok().flatten();
+        let bereit = (0..50).any(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            gesetzt().is_some()
+        });
+        assert!(bereit, "Der Dienst antwortet nicht");
+
+        let vom_kunden = in_der_oberflaeche("Kunde-12345".to_owned());
+        let nach_kunde = gesetzt();
+        // Diesen Weg nimmt --password, siehe core_main.rs
+        let gesperrt = Config::is_disable_change_permanent_password();
+        let vom_assistenten = crate::ipc::set_permanent_password("Assistent-12345".to_owned());
+        let nach_assistent = gesetzt();
+        let schluessel = Config::get_local_permanent_password_storage_and_salt();
+        let ueberschrieben = in_der_oberflaeche("Kunde-12345".to_owned());
+        let danach = Config::get_local_permanent_password_storage_and_salt();
+        // Beenden darf der Kunde den Zugriff
+        let entfernt = in_der_oberflaeche(String::new());
+        let am_ende = gesetzt();
+        if let Some(dir) = Config::file().parent() {
+            std::fs::remove_dir_all(dir).ok();
+        }
+
+        assert_eq!((vom_kunden, nach_kunde.as_deref()), (false, Some("N")));
+        assert!(!gesperrt);
+        assert!(vom_assistenten.is_ok(), "{vom_assistenten:?}");
+        assert_eq!(nach_assistent.as_deref(), Some("Y"));
+        assert!(!ueberschrieben);
+        assert!(schluessel == danach, "Der Schlüssel des Geräts wurde überschrieben");
+        assert_eq!((entfernt, am_ende.as_deref()), (true, Some("N")));
+    }
+
+    #[test]
+    fn verbindungsfenster_laesst_sich_nicht_verstecken() {
+        const CHILD: &str = "NF_TEST_FENSTER";
+        if std::env::var_os(CHILD).is_none() {
+            let name = "common::netfusion_tests::verbindungsfenster_laesst_sich_nicht_verstecken";
+            return run_as_child(CHILD, name);
+        }
+        use hbb_common::password_security::hide_cm;
+        *config::APP_NAME.write().unwrap() = format!("NetFusion-Test-{}", std::process::id());
+        let verstecken = || {
+            for (key, value) in [
+                (keys::OPTION_APPROVE_MODE, "password"),
+                (keys::OPTION_VERIFICATION_METHOD, "use-permanent-password"),
+                ("allow-hide-cm", "Y"),
+            ] {
+                Config::set_option(key.to_owned(), value.to_owned());
+            }
+        };
+        // Ohne die Vorgabe ist das Fenster weg, sonst würde der Test nichts belegen
+        verstecken();
+        let ohne_vorgabe = hide_cm();
+        apply_netfusion_windows_role(true);
+        let gespeichert = hide_cm();
+        verstecken();
+        let neu_gesetzt = hide_cm();
+        if let Some(dir) = Config::file().parent() {
+            std::fs::remove_dir_all(dir).ok();
+        }
+        assert_eq!((ohne_vorgabe, gespeichert, neu_gesetzt), (true, false, false));
+    }
+
     #[test]
     fn installierter_client_wird_am_pfad_erkannt() {
         let dir = std::env::temp_dir().join(format!("nf-rolle-{}", std::process::id()));
