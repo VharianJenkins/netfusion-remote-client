@@ -1431,8 +1431,8 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
             defaultOptionApproveMode
           ];
           final modeValues = [
-            translate('Accept sessions via click'),
-            translate('Accept sessions via both'),
+            translate('nf_access_click'),
+            translate('nf_access_both'),
           ];
           var modeInitialKey = model.approveMode;
           if (!modeKeys.contains(modeInitialKey)) {

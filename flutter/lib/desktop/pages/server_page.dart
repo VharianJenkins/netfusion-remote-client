@@ -667,7 +667,7 @@ class _PrivilegeBoardState extends State<_PrivilegeBoard> {
     final crossAxisCount = 4;
     final spacing = 10.0;
     // NetFusion Remote zeichnet nicht auf, siehe disable_recording in src/common.rs
-    final aufnahmeFest = false;
+    final aufnahmeFest = isOptionFixed(kOptionEnableRecordSession);
     final canModifyPermission =
         bind.mainGetBuildinOption(key: kOptionEnablePermChangeInAcceptWindow) !=
             'N';
