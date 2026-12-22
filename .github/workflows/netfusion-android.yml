@@ -253,6 +253,13 @@ jobs:
             fi
             echo "Zertifikat wie erwartet: $ist"
             "$BT/aapt2" dump badging "$ziel" | grep -E "^package|^application-label:|^native-code|minSdk|sdkVersion"
+            # Nur die Techniker-App darf das Mikrofon nutzen
+            ton=$("$BT/aapt2" dump permissions "$ziel" | grep -cE "RECORD_AUDIO|FOREGROUND_SERVICE_MICROPHONE" || true)
+            case "$NF_ROLLE" in kunde) soll=0;; *) soll=2;; esac
+            if [ "$ton" != "$soll" ]; then
+              echo "::error::$ziel: $ton statt $soll Rechte für das Mikrofon"
+              exit 1
+            fi
             ls -l "$ziel"
           done
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
