@@ -842,5 +842,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("nf_remove_access", ""),
         ("nf_remove_access_tip", ""),
         ("nf_access", ""),
+        ("nf_access_click", ""),
+        ("nf_access_both", ""),
     ].iter().cloned().collect();
 }
