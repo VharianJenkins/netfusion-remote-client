@@ -5033,7 +5033,6 @@ pub trait Interface: Send + Clone + 'static + Sized {
 #[derive(Clone)]
 pub enum Data {
     Close,
-    RejectInsecureConnection,
     Login((String, String, String, bool)),
     Message(Message),
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -5059,7 +5058,6 @@ pub enum Data {
     ElevateWithLogon(String, String),
     NewVoiceCall,
     CloseVoiceCall,
-    ContinueInsecureConnection,
     ResetDecoder(Option<usize>),
     RenameFile((i32, String, String, bool)),
     TakeScreenshot((i32, String)),
