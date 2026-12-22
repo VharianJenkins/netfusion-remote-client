@@ -1018,7 +1018,7 @@ enum _AccessMode {
   view,
 }
 
-/// Karte „Passwort“ mit entsperrten Einstellungen
+/// Karte „Zugang“ mit entsperrten Einstellungen
 @visibleForTesting
 Widget kennwortKarteForTesting() => Builder(
     builder: (context) => (_SafetyState()..locked = false).password(context));
@@ -1422,13 +1422,12 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
                 : null,
           ).marginOnly(left: _kContentHSubMargin - 5);
 
+          // NetFusion Remote: „Kennwort“ allein gibt es nicht, siehe nfFreigabemodus
           final modeKeys = <String>[
-            'password',
             'click',
             defaultOptionApproveMode
           ];
           final modeValues = [
-            translate('Accept sessions via password'),
             translate('Accept sessions via click'),
             translate('Accept sessions via both'),
           ];
@@ -1442,7 +1441,7 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
           final usePassword = model.approveMode != 'click' && !verfahrenFest;
 
           final isApproveModeFixed = isOptionFixed(kOptionApproveMode);
-          return _Card(title: 'Password', children: [
+          return _Card(title: 'nf_access', children: [
             ComboBox(
               enabled: !locked && !isApproveModeFixed,
               keys: modeKeys,
@@ -1534,6 +1533,8 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
   }
 
   List<Widget> directIp(BuildContext context) {
+    // NetFusion Remote schaltet den direkten IP-Zugriff fest ab
+    if (isOptionFixed(kOptionDirectServer)) return [];
     TextEditingController controller = TextEditingController();
     update(bool v) => setState(() {});
     RxBool applyEnabled = false.obs;
