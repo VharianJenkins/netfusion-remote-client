@@ -4161,13 +4161,29 @@ impl Connection<'_> {
                     // TODO: Maybe we can do a voice call from cm directly.
                 }
                 Some(message::Union::ScreenshotRequest(request)) => {
-                    // NetFusion Remote: Bildschirmfotos sind abgeschaltet, auch von der Kamera
-                    let mut response = ScreenshotResponse::new();
-                    response.sid = request.sid;
-                    response.msg = "abgelehnt".to_owned();
-                    let mut msg_out = Message::new();
-                    msg_out.set_screenshot_response(response);
-                    self.send(msg_out).await;
+                    // Requests are kept until their display is captured, so one that names no
+                    // display would stay in the global map for the life of the process.
+                    if request.display as usize
+                        >= Self::screenshot_source_count(self.video_source())
+                    {
+                        let mut response = ScreenshotResponse::new();
+                        response.sid = request.sid;
+                        response.msg =
+                            "Failed to take screenshot, please try again later.".to_owned();
+                        let mut msg_out = Message::new();
+                        msg_out.set_screenshot_response(response);
+                        self.send(msg_out).await;
+                        return true;
+                    }
+                    if let Some(tx) = self.inner.tx.clone() {
+                        crate::video_service::set_take_screenshot(
+                            self.video_source(),
+                            request.display as _,
+                            request.sid.clone(),
+                            tx,
+                        );
+                        self.refresh_video_display(Some(request.display as usize));
+                    }
                 }
                 Some(message::Union::PortForwardChannel(ch)) => self.handle_port_forward_channel(ch),
                 Some(message::Union::TerminalAction(action)) => {

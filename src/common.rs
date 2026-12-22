@@ -2563,7 +2563,6 @@ fn apply_netfusion_branding() {
         .unwrap()
         .insert("hide-toolbar-switch-sides".to_owned(), "Y".to_owned());
     require_port_forward_mux();
-    config::BUILTIN_SETTINGS.write().unwrap().insert(keys::OPTION_HIDE_TOOLBAR_SCREENSHOT.to_owned(), "Y".to_owned());
     disable_foreign_stun_servers();
     #[cfg(target_os = "android")]
     {
