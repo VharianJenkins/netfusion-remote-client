@@ -239,7 +239,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Socks5 Proxy", "SOCKS5-Proxy"),
         ("Socks5/Http(s) Proxy", "SOCKS5/HTTP(S)-Proxy"),
         ("Discovered", "Im LAN erkannt"),
-        ("install_daemon_tip", "Um mit System zu starten, muss der Systemdienst installiert sein."),
+        ("install_daemon_tip", "Damit NetFusion Remote mit Windows startet, muss der Systemdienst laufen."),
         ("Remote ID", "Entfernte ID"),
         ("Paste", "Einfügen"),
         ("Paste here?", "Hier einfügen?"),
@@ -839,5 +839,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("nf_unattended_unknown_tip", "Ist der dauerhafte Zugriff eingerichtet, kann sich NetFusion Systems ohne Ihre Bestätigung verbinden."),
         ("nf_installed_beside_tip", "Auf diesem PC ist NetFusion Remote installiert. Ist der dauerhafte Zugriff eingerichtet, kann sich NetFusion Systems ohne Ihre Bestätigung verbinden."),
         ("nf_install_tip", "Die Installation bereitet diesen PC für den dauerhaften Zugriff vor. Ist er eingerichtet, kann sich NetFusion Systems ohne Ihre Bestätigung verbinden. Für eine einmalige Sitzung ist die Installation nicht nötig."),
+        ("nf_remove_access", "Dauerhaften Zugriff beenden"),
+        ("nf_remove_access_tip", "Danach kann sich niemand mehr ohne Ihre Zustimmung verbinden. Eine laufende Verbindung bleibt bestehen, bis Sie sie trennen. Wieder einrichten kann den dauerhaften Zugriff nur NetFusion Systems."),
     ].iter().cloned().collect();
 }

@@ -1430,7 +1430,10 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
           if (!modeKeys.contains(modeInitialKey)) {
             modeInitialKey = defaultOptionApproveMode;
           }
-          final usePassword = model.approveMode != 'click';
+          // NetFusion Remote gibt das Verfahren fest vor: Das feste Kennwort setzt nur der Assistent
+          // (--password), ein Einmalkennwort gibt es nicht. Beenden darf der Kunde den Zugriff.
+          final verfahrenFest = isOptionFixed(kOptionVerificationMethod);
+          final usePassword = model.approveMode != 'click' && !verfahrenFest;
 
           final isApproveModeFixed = isOptionFixed(kOptionApproveMode);
           return _Card(title: 'Password', children: [
@@ -1460,8 +1463,20 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
             // if (usePassword)
             //   hide_cm(!locked).marginOnly(left: _kContentHSubMargin - 6),
             if (usePassword) radios[2],
+            if (verfahrenFest && model.permanentPasswordState == 'Y')
+              _SubButton('nf_remove_access', () => _zugriffBeenden(model),
+                  !locked),
           ]);
         })));
+  }
+
+  void _zugriffBeenden(ServerModel model) {
+    CommonConfirmDialog(gFFI.dialogManager, translate('nf_remove_access_tip'),
+        () async {
+      final ok = await bind.mainSetPermanentPasswordWithResult(password: '');
+      if (!ok) showToast(translate('Failed'));
+      await model.updatePermanentPasswordState(sofort: true);
+    });
   }
 
   Widget more(BuildContext context) {
@@ -2666,14 +2681,6 @@ class _AboutState extends State<_About> {
               SelectionArea(
                   child: Text('${translate('ID')}: $myId')
                       .marginSymmetric(vertical: 4.0)),
-              InkWell(
-                  onTap: () {
-                    launchUrlString('https://rustdesk.com/privacy.html');
-                  },
-                  child: Text(
-                    translate('Privacy Statement'),
-                    style: linkStyle,
-                  ).marginSymmetric(vertical: 4.0)),
               InkWell(
                   onTap: () {
                     launchUrlString('https://rustdesk.com');

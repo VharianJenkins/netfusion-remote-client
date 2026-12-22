@@ -691,6 +691,12 @@ pub fn is_local_permanent_password_set() -> bool {
 }
 
 pub fn set_permanent_password_with_result(password: String) -> bool {
+    // NetFusion Remote: Die Oberfläche darf das feste Kennwort nur entfernen. Gesetzt wird es über
+    // --password mit Administratorrechten, siehe core_main.rs.
+    if !password.is_empty() {
+        log::warn!("Setting the permanent password from the UI is not allowed");
+        return false;
+    }
     if config::Config::is_disable_change_permanent_password() {
         return false;
     }
