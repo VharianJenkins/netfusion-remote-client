@@ -7976,6 +7976,72 @@ mod test {
         assert_eq!(results, [([false; 6], [false; 6]); 3]);
     }
 
+    // NetFusion Remote: Ohne ausgehandelten Schlüssel beginnt keine Sitzung. Passt der beim Server
+    // hinterlegte Schlüssel nicht mehr, meldet das Gerät seinen neu an.
+    #[test]
+    fn sitzung_nur_mit_ausgehandeltem_schluessel() {
+        const CHILD: &str = "NF_TEST_VERSCHLUESSELUNG";
+        if std::env::var_os(CHILD).is_none() {
+            let name = "server::connection::test::sitzung_nur_mit_ausgehandeltem_schluessel";
+            return crate::common::netfusion_tests::run_as_child(CHILD, name);
+        }
+        *config::APP_NAME.write().unwrap() = format!("NetFusion-Test-{}", std::process::id());
+        use hbb_common::sodiumoxide::crypto::sign;
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let (server_pk, server_sk) = sign::gen_keypair();
+        // So bestätigt der Vermittlungsserver dem Techniker den Schlüssel des Geräts
+        let confirmed = |pk: Vec<u8>| {
+            let id_pk = IdPk {
+                id: Config::get_id(),
+                pk: pk.into(),
+                ..Default::default()
+            };
+            sign::sign(&id_pk.write_to_bytes().unwrap(), &server_sk)
+        };
+        let attempt = |signed_id_pk: Vec<u8>| {
+            Config::set_key_confirmed(true);
+            let result = rt.block_on(async {
+                let (served, mut controller, addr) = stalled_incoming().await;
+                let server = crate::server::new_for_test();
+                let incoming = tokio::spawn(async move {
+                    let meta = Default::default();
+                    crate::server::create_tcp_connection(server, served, addr, true, meta).await
+                });
+                let key = crate::encode64(server_pk.0);
+                let id = Config::get_id();
+                crate::client::Client::secure_connection(&id, signed_id_pk, &key, &mut controller)
+                    .await
+                    .unwrap();
+                let secured = controller.is_secured();
+                // Mit der Sitzung schickt das Gerät als Erstes die Anmeldeaufforderung
+                let started = hbb_common::timeout(3000, async {
+                    while let Some(Ok(frame)) = controller.next().await {
+                        let message = Message::parse_from_bytes(&frame).unwrap();
+                        if let Some(message::Union::Hash(_)) = message.union {
+                            return true;
+                        }
+                    }
+                    false
+                })
+                .await
+                .unwrap_or(false);
+                let incoming = hbb_common::timeout(1000, incoming).await;
+                let refused = matches!(incoming, Ok(Ok(Err(_))));
+                (secured, started, refused)
+            });
+            (result, Config::get_key_confirmed())
+        };
+        let matching = attempt(confirmed(Config::get_key_pair().1));
+        let outdated = attempt(confirmed(sign::gen_keypair().0 .0.to_vec()));
+        let without_key = attempt(Vec::new());
+        if let Some(dir) = Config::file().parent() {
+            std::fs::remove_dir_all(dir).ok();
+        }
+        assert_eq!(matching, ((true, true, false), true));
+        assert_eq!(outdated, ((false, false, true), false));
+        assert_eq!(without_key, ((false, false, true), true));
+    }
+
     async fn password_login_error(password: &str) -> String {
         let (served, mut controller, addr) = stalled_incoming().await;
         let server = crate::server::new_for_test();

@@ -728,7 +728,8 @@ impl RendezvousMediator {
             rr.relay_server,
             rr.uuid,
             server,
-            rr.secure,
+            // NetFusion Remote: immer verschlüsselt, `rr.secure` entscheidet nicht darüber
+            true,
             false,
             Default::default(),
             String::new(),
@@ -1831,6 +1832,57 @@ mod tests {
             drop(held);
             assert!(pool.take().is_some(), "a place comes back on drop");
         }
+    }
+
+    #[test]
+    fn relay_verlangt_immer_verschluesselung() {
+        const CHILD: &str = "NF_TEST_RELAY";
+        if std::env::var_os(CHILD).is_none() {
+            let name = "rendezvous_mediator::tests::relay_verlangt_immer_verschluesselung";
+            return crate::common::netfusion_tests::run_as_child(CHILD, name);
+        }
+        use base::message_proto::{message, Message as PeerMessage};
+        use hbb_common::{config, rendezvous_proto::RequestRelay, tcp::FramedStream, AddrMangle};
+        *config::APP_NAME.write().unwrap() = format!("NetFusion-Test-{}", std::process::id());
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let first = rt.block_on(async {
+            let hbbs = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let hbbr = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let host = hbbs.local_addr().unwrap();
+            let relay_server = hbbr.local_addr().unwrap().to_string();
+            super::remember_reported_relay(&relay_server, Instant::now());
+            let mediator = RendezvousMediator {
+                addr: host.into_target_addr().unwrap(),
+                host: host.to_string(),
+                host_prefix: String::new(),
+                keep_alive: 0,
+            };
+            let request = RequestRelay {
+                uuid: uuid::Uuid::new_v4().to_string(),
+                socket_addr: AddrMangle::encode("192.0.2.77:1".parse().unwrap()).into(),
+                relay_server,
+                secure: false,
+                ..Default::default()
+            };
+            let server = crate::server::new_for_test();
+            tokio::spawn(async move { mediator.handle_request_relay(request, server).await });
+            hbb_common::timeout(10_000, async {
+                let _hbbs = hbbs.accept().await.unwrap();
+                let (stream, addr) = hbbr.accept().await.unwrap();
+                let mut relay = FramedStream::from(stream, addr);
+                let request = relay.next().await.unwrap().unwrap();
+                let request = RendezvousMessage::parse_from_bytes(&request).unwrap();
+                assert!(request.has_request_relay());
+                let first = relay.next().await.unwrap().unwrap();
+                PeerMessage::parse_from_bytes(&first).unwrap()
+            })
+            .await
+            .expect("Das Gerät verbindet sich mit dem Relay")
+        });
+        if let Some(dir) = config::Config::file().parent() {
+            std::fs::remove_dir_all(dir).ok();
+        }
+        assert!(matches!(first.union, Some(message::Union::SignedId(_))));
     }
 
     // Declined is the listen, never the reply: with no place the PunchHoleSent still goes out,
