@@ -16,6 +16,7 @@ import 'package:flutter_hbb/desktop/widgets/update_progress.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/server_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
+import 'package:flutter_hbb/netfusion/nf_zugang.dart';
 import 'package:flutter_hbb/utils/multi_window_manager.dart';
 import 'package:flutter_hbb/utils/platform_channel.dart';
 import 'package:get/get.dart';
@@ -292,8 +293,12 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     RxBool refreshHover = false.obs;
     RxBool editHover = false.obs;
     final textColor = Theme.of(context).textTheme.titleLarge?.color;
-    final showOneTime = model.approveMode != 'click' &&
-        model.verificationMethod != kUsePermanentPassword;
+    final showOneTime = nfZeigtEinmalkennwort(
+      portabel: isOptionFixed(kOptionApproveMode),
+      geladen: model.passwordModelLoaded,
+      approveMode: model.approveMode,
+      verificationMethod: model.verificationMethod,
+    );
     // NetFusion Remote: kein Feld für ein Einmalkennwort, das nichts bewirkt
     if (!showOneTime) return const SizedBox.shrink();
     return Container(
@@ -416,17 +421,22 @@ class _DesktopHomePageState extends State<DesktopHomePage>
             ChangeNotifierProvider.value(
               value: gFFI.serverModel,
               child: Consumer<ServerModel>(
-                builder: (context, model, child) => Text(
-                  // Nur die portable Version gibt den Freigabemodus fest vor. Gilt ein
-                  // anderer, antwortet der installierte Dienst auf diesem PC.
-                  translate(model.approveMode == 'click'
-                      ? "Accept sessions via click"
-                      : isOptionFixed(kOptionApproveMode) && bind.mainIsInstalled()
-                          ? "nf_installed_service_tip"
-                          : "desk_tip"),
-                  overflow: TextOverflow.clip,
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
+                builder: (context, model, child) {
+                  final hinweis = nfZugangHinweis(
+                    // Nur die portable Version gibt den Freigabemodus fest vor
+                    portabel: isOptionFixed(kOptionApproveMode),
+                    installiertAufPc: bind.mainIsInstalled(),
+                    geladen: model.passwordModelLoaded,
+                    approveMode: model.approveMode,
+                    verificationMethod: model.verificationMethod,
+                    kennwort: model.permanentPasswordState,
+                  );
+                  return Text(
+                    hinweis == null ? '' : translate(hinweis),
+                    overflow: TextOverflow.clip,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  );
+                },
               ),
             ),
           if (isOutgoingOnly)
@@ -731,6 +741,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     super.initState();
     _updateTimer = periodic_immediate(const Duration(seconds: 1), () async {
       await gFFI.serverModel.fetchID();
+      if (!isOptionFixed(kOptionApproveMode)) {
+        await gFFI.serverModel.updatePermanentPasswordState();
+      }
       final error = await bind.mainGetError();
       if (systemError != error) {
         systemError = error;

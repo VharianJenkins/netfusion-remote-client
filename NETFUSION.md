@@ -12,12 +12,20 @@ der **AGPL-3.0**; der vollständige Quellcode aller Änderungen liegt in diesem 
   (`src/common.rs`, Funktion `apply_netfusion_branding`), Servereinstellungen für Kunden ausgeblendet
 - Keine Anfragen an fremde STUN-Server: IPv6- und WebRTC-Direktverbindungen sind fest abgeschaltet
   (`disable_foreign_stun_servers` in `src/common.rs`)
-- Zugang unter Windows fest vorgegeben (`apply_netfusion_windows_role` in `src/common.rs`): Die portable
-  Version nimmt Verbindungen nur per Klick am Gerät an. Die installierte Version lässt ohne Klick nur das
-  feste Kennwort zu, kein Einmalkennwort.
+- Zugang unter Windows fest vorgegeben (`apply_netfusion_windows_role` in `src/common.rs`). Ein
+  Einmalkennwort gibt es in beiden Versionen nicht.
+  - Portable Version: nimmt Verbindungen nur per Klick am Gerät an.
+  - Installierte Version: Mit festem Kennwort (Schlüssel des Geräts) verbindet sich der Techniker ohne
+    Klick. Ohne Schlüssel geht es nur per Klick.
+  - Läuft auf dem PC der installierte Dienst, nimmt er die Verbindungen an, auch während die portable
+    Version offen ist. Er gibt ihr keine Auskunft über seine Einstellungen. Sie weist deshalb nur darauf
+    hin, dass ein dauerhafter Zugriff bestehen kann (`flutter/lib/netfusion/nf_zugang.dart`).
   - Als installiert gilt nur das Programm im Ordner, den die Installation in der Registry (HKLM) einträgt.
   - Ein festes Kennwort aus dem Benutzerprofil wird bei der Installation nicht in den Dienst übernommen.
-  - „Seiten wechseln“: Der Rückwechsel ist gesperrt, wo Verbindungen per Klick angenommen werden.
+  - Feste Kennwörter, die schon im Dienst stehen, bleiben bei einem Update gültig. Deshalb nach dem
+    Update den Schlüssel jedes Geräts neu setzen.
+- „Seiten wechseln“ ist abgeschaltet: Jede Verbindung braucht einen Klick oder den Schlüssel des Geräts.
+  Der Menüpunkt ist ausgeblendet, eine solche Anmeldung wird mit einer Meldung abgelehnt.
 - Vorgaben kommen nur aus dem Programm. `custom.txt` und Servereinstellungen im Dateinamen werden nicht
   gelesen, auf keinem System. Beim Abgleich mit RustDesk darf `read_custom_client` nicht zurückkommen.
 - Eigener Build-Workflow `.github/workflows/netfusion-build.yml` (nur Windows)
@@ -89,3 +97,10 @@ Vor dem Merge müssen auf dem Branch grün sein:
 
 Danach mit dem neuen Bau die Verbindungstests von Assistent, Konsole und Apps wiederholen. Erst
 `netfusion-build.yml` auf `master` veröffentlicht die Windows-Programme.
+
+## Später
+
+- Einstellungen im Dienst nur mit Administratorrechten annehmen
+- Bei der Installation über die EXE nicht mehr die ganze Profildatei übernehmen
+- `api-server` fest vorgeben
+- Beim Update keine Kopie von `custom.txt` mehr zwischenlagern

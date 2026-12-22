@@ -2803,6 +2803,15 @@ pub fn main_get_common(key: String) -> String {
         return String::new();
     } else if key == "permanent-password-set" {
         return ui_interface::is_permanent_password_set().to_string();
+    } else if key == "nf-permanent-password-state" {
+        // "Y" oder "N", leer ohne Antwort des Servers: Dann weiß die Oberfläche es nicht.
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        return crate::ipc::get_config("permanent-password-set")
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        return String::new();
     } else if key == "local-permanent-password-set" {
         return ui_interface::is_local_permanent_password_set().to_string();
     } else {

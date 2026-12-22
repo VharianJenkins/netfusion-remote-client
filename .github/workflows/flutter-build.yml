@@ -226,6 +226,19 @@ jobs:
           persist-credentials: false
           submodules: recursive
 
+      - name: Stand und Server-Angaben prüfen
+        # Ohne die beiden Variablen entstünde ein Client ohne eigenen Server. Nie die Werte ausgeben.
+        shell: bash
+        run: |
+          echo "Commit: $(git rev-parse HEAD)"
+          for name in NF_RENDEZVOUS_SERVER NF_RS_PUB_KEY; do
+            if [ -z "${!name//[[:space:]]/}" ]; then
+              echo "::error::$name ist leer"
+              exit 1
+            fi
+            echo "$name: gesetzt"
+          done
+
       - name: Restore bridge files
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
@@ -348,6 +361,10 @@ jobs:
         # `flutter pub get`, not `flutter packages pub get`: that one only forwards to `dart pub`.
         working-directory: flutter
         run: flutter pub get --enforce-lockfile
+
+      - name: Hinweise zum Zugang testen
+        working-directory: flutter
+        run: flutter test --no-pub --timeout 60s test/netfusion_zugang_test.dart
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9 # v1

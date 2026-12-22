@@ -339,6 +339,7 @@ enum ConnAuditPrimaryAuth {
     Click = 1,
     TemporaryPassword = 2,
     PermanentPassword = 3,
+    #[allow(dead_code)] // NetFusion Remote: Seitenwechsel wird abgelehnt
     SwitchSides = 4,
 }
 
@@ -3290,58 +3291,13 @@ impl Connection<'_> {
                     self.network_delay = new_delay;
                 }
             }
-        } else if let Some(message::Union::SwitchSidesResponse(_s)) = msg.union {
-            #[cfg(feature = "flutter")]
-            #[cfg(not(any(target_os = "android", target_os = "ios")))]
-            if let Some(lr) = _s.lr.clone().take() {
-                SWITCH_SIDES_UUID
-                    .lock()
-                    .unwrap()
-                    .retain(|_, v| v.0.elapsed() < SWITCH_SIDES_UUID_TTL);
-                let uuid_old = SWITCH_SIDES_UUID.lock().unwrap().remove(&lr.my_id);
-                if let Ok(uuid) = uuid::Uuid::from_slice(_s.uuid.to_vec().as_ref()) {
-                    if let Some((_instant, uuid_old)) = uuid_old {
-                        if uuid == uuid_old {
-                            if lr.union.is_some() {
-                                log::warn!(
-                                    "Rejected switch sides response for non-remote-desktop session; closing connection"
-                                );
-                                self.send_login_error_before_close("Connection not allowed")
-                                    .await;
-                                return false;
-                            }
-                            // NetFusion Remote: Wo jede Verbindung per Klick angenommen wird,
-                            // darf auch der Rückwechsel nicht ohne Klick verbinden.
-                            if password::approve_mode() == ApproveMode::Click {
-                                log::warn!("Rejected switch sides response: click required");
-                                self.send_login_error_before_close("Connection not allowed")
-                                    .await;
-                                return false;
-                            }
-                            self.reset_session_scope_for_login();
-                            self.handle_login_request_without_validation(&lr).await;
-                            // Switching sides authorizes without a password, so it must not bypass
-                            // the whitelist, which can be a locked policy pushed by the server.
-                            if !self.check_id_whitelist().await {
-                                return false;
-                            }
-                            self.from_switch = true;
-                            self.trusted_device = None;
-                            self.set_conn_audit_primary_auth(ConnAuditPrimaryAuth::SwitchSides);
-                            if !self.send_logon_response_and_keep_alive().await {
-                                return false;
-                            }
-                            self.try_start_cm(
-                                lr.my_id.clone(),
-                                lr.my_name.clone(),
-                                self.authorized,
-                            );
-                            #[cfg(not(any(target_os = "android", target_os = "ios")))]
-                            self.try_start_cm_ipc();
-                        }
-                    }
-                }
-            }
+        } else if let Some(message::Union::SwitchSidesResponse(_)) = msg.union {
+            // NetFusion Remote: Diese Anmeldung käme ohne Klick und ohne Kennwort aus. Sie wird
+            // immer abgelehnt, auch wenn dieses Gerät den Seitenwechsel selbst angefordert hat.
+            log::warn!("Rejected switch sides response");
+            self.send_login_error_before_close("Connection not allowed")
+                .await;
+            return false;
         } else if self.authorized {
             if self.port_forward_socket.is_some() {
                 return true;
@@ -7807,8 +7763,6 @@ mod test {
 
     // NetFusion Remote: Auch eine selbst angeforderte Antwort auf „Seiten wechseln“ verbindet nie
     // ohne Klick, und die Gegenseite erfährt es, statt zu warten.
-    #[cfg(feature = "flutter")]
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     #[tokio::test]
     async fn seitenwechsel_wird_immer_abgelehnt() {
         let _serial = UNAUTHORIZED_TESTS.lock().unwrap_or_else(|e| e.into_inner());
@@ -7820,6 +7774,8 @@ mod test {
         });
         let id = uuid::Uuid::new_v4().to_string();
         let uuid = uuid::Uuid::new_v4();
+        #[cfg(feature = "flutter")]
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
         insert_switch_sides_uuid(id.clone(), uuid);
         let response = msg(|m| {
             m.set_switch_sides_response(SwitchSidesResponse {
