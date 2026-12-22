@@ -15,10 +15,10 @@ on:
       windows-only:
         type: boolean
         default: false
-      # NetFusion: false baut EXE und MSI nur als Artefakt des Laufs, ohne Release
+      # NetFusion: Nur mit true wird veröffentlicht. Sonst liegen EXE und MSI nur als Artefakt am Lauf.
       release:
         type: boolean
-        default: true
+        default: false
 
 # NOTE: F-Droid builder script 'flutter/build_fdroid.sh' reads environment
 # variables from this workflow!
@@ -364,7 +364,7 @@ jobs:
 
       - name: Hinweise zum Zugang testen
         working-directory: flutter
-        run: flutter test --no-pub --timeout 60s test/netfusion_zugang_test.dart test/netfusion_installation_test.dart
+        run: flutter test --no-pub --timeout 60s test/netfusion_zugang_test.dart test/netfusion_installation_test.dart test/netfusion_kennwort_test.dart
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9 # v1

@@ -30,3 +30,4 @@ jobs:
       upload-artifact: true
       upload-tag: "netfusion-latest"
       windows-only: true
+      release: true
