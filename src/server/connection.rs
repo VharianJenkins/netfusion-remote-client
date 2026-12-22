@@ -7774,6 +7774,54 @@ mod test {
         assert!(!insert_pending_switch_sides_uuid(id, uuid));
     }
 
+    // NetFusion Remote: Auch eine selbst angeforderte Antwort auf „Seiten wechseln“ verbindet nie
+    // ohne Klick, und die Gegenseite erfährt es, statt zu warten.
+    #[cfg(feature = "flutter")]
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[tokio::test]
+    async fn seitenwechsel_wird_immer_abgelehnt() {
+        let _serial = UNAUTHORIZED_TESTS.lock().unwrap_or_else(|e| e.into_inner());
+        let (served, mut controller, addr) = stalled_incoming().await;
+        let server = crate::server::new_for_test();
+        let incoming = tokio::spawn(async move {
+            crate::server::create_tcp_connection(server, served, addr, false, Default::default())
+                .await
+        });
+        let id = uuid::Uuid::new_v4().to_string();
+        let uuid = uuid::Uuid::new_v4();
+        insert_switch_sides_uuid(id.clone(), uuid);
+        let response = msg(|m| {
+            m.set_switch_sides_response(SwitchSidesResponse {
+                uuid: uuid.as_bytes().to_vec().into(),
+                lr: Some(LoginRequest {
+                    my_id: id,
+                    version: crate::VERSION.to_owned(),
+                    ..Default::default()
+                })
+                .into(),
+                ..Default::default()
+            })
+        });
+        controller.send(&response).await.unwrap();
+        let error = hbb_common::timeout(5000, async {
+            loop {
+                let frame = controller.next().await.expect("Meldung vor dem Schließen");
+                let message = Message::parse_from_bytes(&frame.unwrap()).unwrap();
+                if let Some(message::Union::LoginResponse(r)) = message.union {
+                    break r.error().to_owned();
+                }
+            }
+        })
+        .await
+        .expect("Antwort statt hängender Verbindung");
+        assert_eq!(error, "Connection not allowed");
+        drop(controller);
+        assert!(matches!(
+            hbb_common::timeout(5000, incoming).await,
+            Ok(Ok(Ok(())))
+        ));
+    }
+
     #[test]
     fn login_scope_latches_session_scope_across_login_retries() {
         let port_forward = |host: &str| {
