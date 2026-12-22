@@ -2563,6 +2563,7 @@ fn apply_netfusion_branding() {
         .unwrap()
         .insert("hide-toolbar-switch-sides".to_owned(), "Y".to_owned());
     disable_screenshots();
+    require_port_forward_mux();
     disable_foreign_stun_servers();
     #[cfg(target_os = "android")]
     {
@@ -2722,6 +2723,7 @@ pub(crate) fn apply_netfusion_android_role(technician: bool) {
     let mut overwrite = config::OVERWRITE_SETTINGS.write().unwrap();
     overwrite.insert("approve-mode".to_owned(), "click".to_owned());
     overwrite.insert(keys::OPTION_ENABLE_TUNNEL.to_owned(), "N".to_owned());
+    overwrite.insert(keys::OPTION_ENABLE_AUDIO.to_owned(), "N".to_owned());
     drop(overwrite);
     disable_lan_discovery();
     config::BUILTIN_SETTINGS

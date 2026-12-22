@@ -33,17 +33,15 @@ use hbb_common::{
         local_permanent_password_storage_is_usable_for_auth,
         preset_permanent_password_storage_is_usable_for_auth, Config,
     },
-    futures::{SinkExt, StreamExt},
+    futures::StreamExt,
     get_time, get_version_number,
     password_security::{self as password, ApproveMode},
     sha2::{Digest, Sha256},
     sleep, timeout,
     tokio::{
-        net::TcpStream,
         sync::mpsc,
         time::{self, Duration, Instant},
     },
-    tokio_util::codec::{BytesCodec, Framed},
 };
 use base::{
     config::keys,
@@ -395,7 +393,6 @@ pub struct Connection<'a> {
     file_transfer: Option<(String, bool)>,
     view_camera: bool,
     terminal: bool,
-    port_forward_socket: Option<Framed<TcpStream, BytesCodec>>,
     port_forward_mux: Option<super::port_forward_mux::PortForwardMux>,
     port_forward_address: String,
     tx_to_cm: mpsc::UnboundedSender<ipc::Data>,
@@ -538,7 +535,6 @@ impl Subscriber for ConnInner {
 
 const TEST_DELAY_TIMEOUT: Duration = Duration::from_secs(1);
 const SEC30: Duration = Duration::from_secs(30);
-const H1: Duration = Duration::from_secs(3600);
 const MILLI1: Duration = Duration::from_millis(1);
 const SEND_TIMEOUT_VIDEO: u64 = 12_000;
 const SEND_TIMEOUT_OTHER: u64 = SEND_TIMEOUT_VIDEO * 10;
@@ -642,7 +638,6 @@ impl Connection<'_> {
             file_transfer: None,
             view_camera: false,
             terminal: false,
-            port_forward_socket: None,
             port_forward_mux: None,
             port_forward_address: "".to_owned(),
             tx_to_cm,
@@ -818,9 +813,6 @@ impl Connection<'_> {
                             conn.trusted_device = None;
                             conn.require_2fa.take();
                             if !conn.send_logon_response_and_keep_alive().await {
-                                break;
-                            }
-                            if conn.port_forward_socket.is_some() {
                                 break;
                             }
                         }
@@ -1114,13 +1106,6 @@ impl Connection<'_> {
                                     if !conn.on_message(msg_in).await {
                                         break;
                                     }
-                                    if conn.port_forward_socket.is_some() && conn.authorized {
-                                        log::info!("Port forward, last_test_delay is none: {}", conn.last_test_delay.is_none());
-                                        // Avoid TestDelay reply injection into rdp data stream
-                                        if conn.last_test_delay.is_none() {
-                                            break;
-                                        }
-                                    }
                                 }
                             }
                         }
@@ -1283,8 +1268,7 @@ impl Connection<'_> {
                         conn.on_close("Timeout", true).await;
                         break;
                     }
-                    // The control end will jump out of the loop after receiving LoginResponse and will not reply to the TestDelay
-                    if conn.last_test_delay.is_none() && !(conn.port_forward_socket.is_some() && conn.authorized) {
+                    if conn.last_test_delay.is_none() {
                         conn.last_test_delay = Some(Instant::now());
                         let mut msg_out = Message::new();
                         msg_out.set_test_delay(TestDelay{
@@ -1326,11 +1310,6 @@ impl Connection<'_> {
             }
         }
         video_service::notify_video_frame_fetched_by_conn_id(id, None);
-        if let Err(err) = conn.try_port_forward_loop(&mut rx_from_cm).await {
-            conn.on_close(&err.to_string(), false).await;
-            raii::AuthedConnID::check_remove_session(conn.inner.id(), conn.session_key());
-        }
-
         conn.post_conn_audit(json!({
             "action": "close",
         }));
@@ -1442,69 +1421,6 @@ impl Connection<'_> {
             allow_err!(Self::post_audit_async(url, v).await);
         }
         log::debug!("post_seq_loop exited");
-    }
-
-    async fn try_port_forward_loop(
-        &mut self,
-        rx_from_cm: &mut mpsc::UnboundedReceiver<Data>,
-    ) -> ResultType<()> {
-        let mut last_recv_time = Instant::now();
-        if let Some(mut forward) = self.port_forward_socket.take() {
-            log::info!("Running port forwarding loop");
-            self.stream.set_raw();
-            let mut hbbs_rx = crate::hbbs_http::sync::signal_receiver();
-            loop {
-                tokio::select! {
-                    Some(data) = rx_from_cm.recv() => {
-                        match data {
-                            ipc::Data::Close => {
-                                bail!("Close requested from connection manager");
-                            }
-                            // Same end as above: a tunnel must not outlive the window either.
-                            // Only the reason differs, and a port forward carries none - the
-                            // peer sees the tunnel drop and decides for itself.
-                            #[cfg(target_os = "linux")]
-                            ipc::Data::CmWindowClosed => {
-                                bail!("Connection manager window closed");
-                            }
-                            ipc::Data::CmErr(e) => {
-                                log::error!("Connection manager error: {e}");
-                                bail!("{e}");
-                            }
-                            _ => {}
-                        }
-                    }
-                    res = forward.next() => {
-                        if let Some(res) = res {
-                            last_recv_time = Instant::now();
-                            self.stream.send_bytes(res?.into()).await?;
-                        } else {
-                            bail!("Forward reset by the peer");
-                        }
-                    },
-                    res = self.stream.next() => {
-                        if let Some(res) = res {
-                            last_recv_time = Instant::now();
-                            timeout(SEND_TIMEOUT_OTHER, forward.send(res?)).await??;
-                        } else {
-                            bail!("Stream reset by the peer");
-                        }
-                    },
-                    _ = self.timer.tick() => {
-                        if last_recv_time.elapsed() >= H1 {
-                            bail!("Timeout");
-                        }
-                    }
-                    Ok(conns) = hbbs_rx.recv() => {
-                        if conns.contains(&self.inner.id) {
-                            // todo: check reconnect
-                            bail!("Closed manually by the web console");
-                        }
-                    }
-                }
-            }
-        }
-        Ok(())
     }
 
     async fn send_permission(&mut self, permission: Permission, enabled: bool) {
@@ -1923,39 +1839,10 @@ impl Connection<'_> {
             });
             return self.port_forward_mux.is_some();
         }
-        let mut pf = pf.clone();
-        let (mut addr, is_rdp) = Self::normalize_port_forward_target(&mut pf);
-        self.port_forward_address = addr.clone();
-        match timeout(3000, TcpStream::connect(&addr)).await {
-            Ok(Ok(sock)) => {
-                self.port_forward_socket = Some(Framed::new(sock, BytesCodec::new()));
-                true
-            }
-            Ok(Err(e)) => {
-                log::warn!("Port forward connect failed for {}: {}", addr, e);
-                if is_rdp {
-                    addr = "RDP".to_owned();
-                }
-                self.send_login_error_before_close(format!(
-                    "Failed to access remote {}. Please make sure it is reachable/open.",
-                    addr
-                ))
-                .await;
-                false
-            }
-            Err(e) => {
-                log::warn!("Port forward connect timed out for {}: {}", addr, e);
-                if is_rdp {
-                    addr = "RDP".to_owned();
-                }
-                self.send_login_error_before_close(format!(
-                    "Failed to access remote {}. Please make sure it is reachable/open.",
-                    addr
-                ))
-                .await;
-                false
-            }
-        }
+        // NetFusion Remote: Portweiterleitung nur mit Mux
+        self.send_login_error_before_close(crate::common::PORT_FORWARD_UPDATE)
+            .await;
+        false
     }
 
     // Returns whether this connection should be kept alive.
@@ -2397,7 +2284,7 @@ impl Connection<'_> {
 
     #[inline]
     fn is_port_forward(&self) -> bool {
-        self.port_forward_socket.is_some() || self.port_forward_mux.is_some()
+        self.port_forward_mux.is_some()
     }
 
     fn try_sub_monitor_services(&mut self) {
@@ -2917,7 +2804,7 @@ impl Connection<'_> {
     /// NetFusion Remote: Die Kunden-App überträgt keinen Ton und nimmt keinen Sprachanruf an, auch
     /// wenn der Server es erlaubt. Techniker und Kunde telefonieren.
     fn audio_refused() -> bool {
-        false
+        config::is_incoming_only()
     }
 
     /// Der Schalter im Verbindungsfenster kann die Aufnahme nur verbieten.
@@ -3340,9 +3227,6 @@ impl Connection<'_> {
                 .await;
             return false;
         } else if self.authorized {
-            if self.port_forward_socket.is_some() {
-                return true;
-            }
             match msg.union {
                 #[allow(unused_mut)]
                 Some(message::Union::MouseEvent(mut me)) => {
@@ -5593,7 +5477,6 @@ impl Connection<'_> {
         #[cfg(any(target_os = "android", target_os = "ios"))]
         let data = ipc::Data::Close;
         self.tx_to_cm.send(data).ok();
-        self.port_forward_socket.take();
         if let Some(mut mux) = self.port_forward_mux.take() {
             mux.close_all();
         }
@@ -8207,12 +8090,12 @@ mod test {
         .expect("Antwort auf die Anmeldung")
     }
 
-    // NetFusion Remote: Portweiterleitung nur mit Mux. Sonst lehnt das Gerät mit einer Meldung ab. Auf
-    // der Leitung steht auch nach der Anmeldung kein Klartext.
+    // NetFusion Remote: Portweiterleitung nur mit Mux. Sonst lehnt das Gerät mit einer Meldung ab. Die
+    // Daten sind auch nach der Anmeldung verschlüsselt.
     #[test]
     fn portweiterleitung_nur_mit_mux() {
         const CHILD: &str = "NF_TEST_MUX";
-        const DATA: &[u8] = b"nutzdaten-im-klartext";
+        const DATA: &[u8] = b"nutzdaten-der-weiterleitung";
         if std::env::var_os(CHILD).is_none() {
             let name = "server::connection::test::portweiterleitung_nur_mit_mux";
             return crate::common::netfusion_tests::run_as_child(CHILD, name);
@@ -8304,7 +8187,6 @@ mod test {
                     controller.send(&open).await.unwrap();
                     controller.send(&data_msg(1, DATA.into())).await.unwrap();
                 } else {
-                    // So hat ein Techniker ohne Mux die Daten geschickt
                     controller.set_raw();
                     controller.send_bytes(DATA.into()).await.ok();
                 }
@@ -8320,7 +8202,7 @@ mod test {
                 .unwrap_or(false);
                 let wire = wire.lock().unwrap();
                 assert!(!wire.is_empty());
-                // Was der Testclient ohne Mux selbst schickt, zählt nicht, nur die Antwort darauf
+                // Ohne Mux schickt der Test selbst einmal, das zählt nicht mit
                 let readable = wire.windows(DATA.len()).filter(|w| *w == DATA).count();
                 (error, returned, readable > usize::from(!multiplex))
             })

@@ -290,7 +290,7 @@ fn action_disabled_by_netfusion(action: &str) -> bool {
         action_id::SCREENSHOT => crate::common::screenshots_disabled(),
         action_id::TOGGLE_RECORDING => crate::common::recording_disabled(),
         action_id::SWITCH_SIDES => {
-            crate::get_builtin_option(base::config::keys::OPTION_HIDE_TOOLBAR_SWITCH_SIDES) == "nie"
+            crate::get_builtin_option(base::config::keys::OPTION_HIDE_TOOLBAR_SWITCH_SIDES) == "Y"
         }
         _ => false,
     }
