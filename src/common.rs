@@ -2615,12 +2615,12 @@ pub(crate) fn apply_netfusion_windows_role(installed: bool) {
         .insert("allow-hide-cm".to_owned(), "N".to_owned());
     disable_lan_discovery();
     disable_direct_access();
+    disable_recording();
 }
 
 /// Datenschutz: NetFusion Remote zeichnet Sitzungen nicht auf. `permission` in
 /// src/server/connection.rs verweigert die Aufnahme zusätzlich, auch wenn der Server sie erlaubt.
 #[cfg(any(windows, target_os = "android", test))]
-#[allow(dead_code)]
 fn disable_recording() {
     let mut overwrite = config::OVERWRITE_SETTINGS.write().unwrap();
     for key in [keys::OPTION_ENABLE_RECORD_SESSION, keys::OPTION_ALLOW_AUTO_RECORD_INCOMING] {
@@ -2672,6 +2672,7 @@ pub(crate) fn apply_netfusion_android_role(technician: bool) {
         if technician { "outgoing" } else { "incoming" }.to_owned(),
     );
     disable_direct_access();
+    disable_recording();
     if technician {
         return;
     }
