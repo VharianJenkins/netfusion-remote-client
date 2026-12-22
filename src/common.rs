@@ -2630,6 +2630,7 @@ fn disable_recording() {
     drop(overwrite);
     let mut overwrite = config::OVERWRITE_LOCAL_SETTINGS.write().unwrap();
     overwrite.insert(keys::OPTION_ALLOW_AUTO_RECORD_OUTGOING.to_owned(), "N".to_owned());
+    overwrite.insert(keys::OPTION_HIDE_RECORDING_BUTTON.to_owned(), "Y".to_owned());
 }
 
 /// Gilt auch für den Techniker, wenn ein älteres Gerät die Aufnahme noch erlaubt.
@@ -2638,7 +2639,7 @@ pub fn recording_disabled() -> bool {
         .read()
         .unwrap()
         .get(keys::OPTION_ENABLE_RECORD_SESSION)
-        .map_or(false, |_| false)
+        .map_or(false, |v| v == "N")
 }
 
 /// Antwort auf eine Bitte um ein Bildschirmfoto. Der deutsche Satz ist zugleich der Schlüssel in
@@ -2656,7 +2657,7 @@ pub(crate) fn disable_screenshots() {
 }
 
 pub fn screenshots_disabled() -> bool {
-    false
+    get_builtin_option(keys::OPTION_HIDE_TOOLBAR_SCREENSHOT) == "Y"
 }
 
 /// Eingehende Verbindungen kommen nur über den eigenen Server. Direkte Verbindungen des Technikers
