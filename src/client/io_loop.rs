@@ -1399,10 +1399,6 @@ impl<T: InvokeUiSession> Remote<T> {
                     }
                 }
             },
-            Data::TakeScreenshot((_, sid)) if crate::common::screenshots_disabled() => {
-                let msg = crate::common::SCREENSHOTS_DISABLED.to_owned();
-                self.handler.handle_screenshot_resp(sid, msg);
-            }
             Data::TakeScreenshot((display, sid)) => {
                 let mut msg = Message::new();
                 msg.set_screenshot_request(ScreenshotRequest {
@@ -3383,23 +3379,26 @@ mod tests {
         }
     }
 
-    // NetFusion Remote: Auch ein älteres Gerät wird nicht um ein Bildschirmfoto gebeten.
+    // NetFusion Remote: Bildschirmfotos sind erlaubt, die Bitte geht mit Bildschirm und Kennung ans Gerät.
     #[test]
-    fn techniker_bittet_nicht_um_bildschirmfotos() {
-        const CHILD: &str = "NF_TEST_TECHNIKER_BILDSCHIRMFOTOS";
+    fn techniker_bittet_um_bildschirmfoto() {
+        const CHILD: &str = "NF_TEST_TECHNIKER_BILDSCHIRMFOTO";
         if std::env::var_os(CHILD).is_none() {
-            let name = "client::io_loop::tests::techniker_bittet_nicht_um_bildschirmfotos";
+            let name = "client::io_loop::tests::techniker_bittet_um_bildschirmfoto";
             return crate::common::netfusion_tests::run_as_child(CHILD, name);
         }
+        crate::common::load_custom_client();
+        crate::common::apply_netfusion_windows_role(false);
+        assert_ne!(crate::get_builtin_option(keys::OPTION_HIDE_TOOLBAR_SCREENSHOT), "Y");
         let rt = tokio::runtime::Runtime::new().unwrap();
         rt.block_on(async {
             let (mut remote, mut peer, mut far) = remote_and_peer().await;
-            let ask = || Data::TakeScreenshot((0, "nf-sid".to_owned()));
-            assert!(remote.handle_msg_from_ui(ask(), &mut peer).await);
-            assert!(arrives(&mut far).await, "ohne die Sperre kommt die Bitte an");
-            crate::common::disable_screenshots();
-            assert!(remote.handle_msg_from_ui(ask(), &mut peer).await);
-            assert!(!arrives(&mut far).await);
+            let ask = Data::TakeScreenshot((1, "nf-sid".to_owned()));
+            assert!(remote.handle_msg_from_ui(ask, &mut peer).await);
+            let frame = hbb_common::timeout(3000, far.next()).await.unwrap().unwrap().unwrap();
+            let message = Message::parse_from_bytes(&frame).unwrap();
+            let request = message.screenshot_request();
+            assert_eq!((request.display, request.sid.as_str()), (1, "nf-sid"));
         });
     }
 

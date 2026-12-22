@@ -2562,8 +2562,8 @@ fn apply_netfusion_branding() {
         .write()
         .unwrap()
         .insert("hide-toolbar-switch-sides".to_owned(), "Y".to_owned());
-    disable_screenshots();
     require_port_forward_mux();
+    config::BUILTIN_SETTINGS.write().unwrap().insert(keys::OPTION_HIDE_TOOLBAR_SCREENSHOT.to_owned(), "Y".to_owned());
     disable_foreign_stun_servers();
     #[cfg(target_os = "android")]
     {
@@ -2643,24 +2643,6 @@ pub fn recording_disabled() -> bool {
         .map_or(false, |v| v == "N")
 }
 
-/// Antwort auf eine Bitte um ein Bildschirmfoto. Der deutsche Satz ist zugleich der Schlüssel in
-/// src/lang, damit auch ältere Versionen ihn verständlich anzeigen.
-pub const SCREENSHOTS_DISABLED: &str = "Bildschirmfotos sind in NetFusion Remote abgeschaltet.";
-
-/// Datenschutz: Das Gerät lehnt Bildschirmfotos immer ab (`ScreenshotRequest` in
-/// src/server/connection.rs). Beim Techniker entfallen Menüpunkt und Tastenkürzel, und er bittet
-/// auch ältere Geräte nicht darum.
-pub(crate) fn disable_screenshots() {
-    config::BUILTIN_SETTINGS
-        .write()
-        .unwrap()
-        .insert(keys::OPTION_HIDE_TOOLBAR_SCREENSHOT.to_owned(), "Y".to_owned());
-}
-
-pub fn screenshots_disabled() -> bool {
-    get_builtin_option(keys::OPTION_HIDE_TOOLBAR_SCREENSHOT) == "Y"
-}
-
 /// Eingehende Verbindungen kommen nur über den eigenen Server. Direkte Verbindungen des Technikers
 /// zu einer IP-Adresse beendet `refuse_unencrypted` in src/client.rs.
 #[cfg(any(windows, target_os = "android", test))]
@@ -2682,7 +2664,8 @@ fn disable_lan_discovery() {
 }
 
 /// Meldung für einen Techniker, dessen Version die Portweiterleitung noch ohne Mux anfragt. Der
-/// deutsche Satz ist zugleich der Schlüssel in src/lang, siehe `SCREENSHOTS_DISABLED`.
+/// deutsche Satz ist zugleich der Schlüssel in src/lang, damit auch ältere Versionen ihn verständlich
+/// anzeigen.
 pub const PORT_FORWARD_UPDATE: &str = "Diese Portweiterleitung wird nicht mehr unterstützt. Bitte NetFusion Remote auf diesem PC aktualisieren.";
 
 /// Portweiterleitung gibt es nur mit Mux (src/port_forward.rs). Die feste Vorgabe nimmt den
@@ -3821,7 +3804,6 @@ pub(crate) mod netfusion_tests {
             get(&config::HARD_SETTINGS, "password") == "von-aussen",
         ];
         assert_eq!(get(&config::BUILTIN_SETTINGS, "hide-toolbar-switch-sides"), "Y");
-        assert!(screenshots_disabled());
         // Der Schalter für Mux ist fest und deshalb in den Einstellungen ausgeblendet
         LocalConfig::set_option(keys::OPTION_ENABLE_PORT_FORWARD_MUX.to_owned(), "N".to_owned());
         assert_eq!(LocalConfig::get_option(keys::OPTION_ENABLE_PORT_FORWARD_MUX), "Y");

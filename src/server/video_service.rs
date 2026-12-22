@@ -1503,8 +1503,6 @@ fn check_qos(
     Ok(())
 }
 
-// NetFusion Remote: Niemand ruft das auf, Bildschirmfotos sind abgeschaltet.
-#[allow(dead_code)]
 pub fn set_take_screenshot(source: VideoSource, display_idx: usize, sid: String, tx: Sender) {
     SCREENSHOTS.lock().unwrap().insert(
         (source, display_idx),
@@ -1540,6 +1538,19 @@ fn get_rgba_from_pixelbuf<'a>(pixbuf: &scrap::PixelBuffer<'a>) -> ResultType<Vec
         }
         Ok(bit_flipped)
     }
+}
+
+/// Liefert wie der Videodienst das Bild zu einer vorgemerkten Bitte. `false`, wenn keine vorliegt.
+#[cfg(test)]
+pub(super) fn answer_screenshot_for_test(
+    source: VideoSource,
+    display_idx: usize,
+    (w, h, rgba): (usize, usize, Vec<u8>),
+) -> bool {
+    let screenshot = SCREENSHOTS.lock().unwrap().remove(&(source, display_idx));
+    screenshot
+        .map(|s| handle_screenshot(s, String::new(), w, h, rgba))
+        .is_some()
 }
 
 fn handle_screenshot(screenshot: Screenshot, msg: String, w: usize, h: usize, data: Vec<u8>) {

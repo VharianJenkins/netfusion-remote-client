@@ -844,7 +844,6 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("nf_access", ""),
         ("nf_access_click", ""),
         ("nf_access_both", ""),
-        ("Bildschirmfotos sind in NetFusion Remote abgeschaltet.", ""),
         ("nf_key_renewal_tip", ""),
         ("nf_direct_access_tip", ""),
         ("nf_id_input_tip", ""),

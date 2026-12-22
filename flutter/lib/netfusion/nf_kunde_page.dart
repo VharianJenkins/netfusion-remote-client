@@ -171,7 +171,8 @@ class _NfKundePageState extends State<NfKundePage> {
             'Zweck': 'Fernwartung und technischer Support. Der Bildschirm wird '
                 'nur während einer aktiven Sitzung übertragen.',
             'Übertragung': 'Verschlüsselt über eigene Server von NetFusion '
-                'Systems. Der Bildschirm wird nicht aufgezeichnet.',
+                'Systems. Der Bildschirm wird nicht als Video aufgezeichnet. '
+                'Der Techniker kann einzelne Bildschirmfotos speichern.',
             'Protokoll': 'Datum, Dauer, Gerätename und Ihre Zustimmung werden '
                 'zu Nachweiszwecken gespeichert.',
             'Verantwortung': 'NetFusion Systems, Arnsberg, ist '
