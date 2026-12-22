@@ -2564,7 +2564,10 @@ fn apply_netfusion_branding() {
         .insert("hide-toolbar-switch-sides".to_owned(), "Y".to_owned());
     disable_foreign_stun_servers();
     #[cfg(target_os = "android")]
-    apply_netfusion_android_role();
+    {
+        let technician = std::env::var("NF_ROLLE").map_or(false, |r| r == "techniker");
+        apply_netfusion_android_role(technician);
+    }
     #[cfg(windows)]
     apply_netfusion_windows_role(is_installed_client());
 }
@@ -2605,6 +2608,17 @@ fn apply_netfusion_windows_role(installed: bool) {
         .write()
         .unwrap()
         .insert(key.to_owned(), value.to_owned());
+    disable_lan_discovery();
+}
+
+/// Datenschutz: RustDesk nennt jedem im lokalen Netz auf Anfrage Nummer, Rechnername, Benutzername
+/// und MAC-Adresse. NetFusion Remote nutzt die Gerätesuche nicht.
+#[cfg(any(windows, target_os = "android", test))]
+fn disable_lan_discovery() {
+    config::OVERWRITE_SETTINGS
+        .write()
+        .unwrap()
+        .insert(keys::OPTION_ENABLE_LAN_DISCOVERY.to_owned(), "N".to_owned());
 }
 
 /// Datenschutz: RustDesk fragt für IPv6 und WebRTC öffentliche STUN-Server (u. a. Google und
@@ -2619,9 +2633,8 @@ fn disable_foreign_stun_servers() {
 
 /// Aus demselben Code entstehen zwei Android-Apps. MainApplication.kt setzt NF_ROLLE:
 /// "techniker" kann nur steuern, alles andere (Kunden-App) kann nur freigeben.
-#[cfg(target_os = "android")]
-fn apply_netfusion_android_role() {
-    let technician = std::env::var("NF_ROLLE").map_or(false, |r| r == "techniker");
+#[cfg(any(target_os = "android", test))]
+pub(crate) fn apply_netfusion_android_role(technician: bool) {
     config::HARD_SETTINGS.write().unwrap().insert(
         "conn-type".to_owned(),
         if technician { "outgoing" } else { "incoming" }.to_owned(),
@@ -2629,11 +2642,13 @@ fn apply_netfusion_android_role() {
     if technician {
         return;
     }
-    // Kunden nehmen jede Verbindung selbst an, es gibt kein Kennwort.
-    config::OVERWRITE_SETTINGS
-        .write()
-        .unwrap()
-        .insert("approve-mode".to_owned(), "click".to_owned());
+    // Kunden nehmen jede Verbindung selbst an, es gibt kein Kennwort. Der Zustimmungstext nennt
+    // keine Portweiterleitung, `permission` in src/server/connection.rs lehnt sie zusätzlich ab.
+    let mut overwrite = config::OVERWRITE_SETTINGS.write().unwrap();
+    overwrite.insert("approve-mode".to_owned(), "click".to_owned());
+    overwrite.insert(keys::OPTION_ENABLE_TUNNEL.to_owned(), "N".to_owned());
+    drop(overwrite);
+    disable_lan_discovery();
     config::BUILTIN_SETTINGS
         .write()
         .unwrap()
@@ -3751,6 +3766,64 @@ mod netfusion_tests {
 
         assert_eq!((found, from_env), ([false; 4], false));
         assert_eq!((from_registry, from_msi, other), (true, true, false));
+    }
+
+    // Läuft in einem eigenen Prozess, weil die Vorgaben für den ganzen Prozess gelten.
+    #[test]
+    fn keine_antwort_auf_geraetesuche() {
+        const CHILD: &str = "NF_TEST_GERAETESUCHE";
+        if std::env::var_os(CHILD).is_none() {
+            let name = "common::netfusion_tests::keine_antwort_auf_geraetesuche";
+            return run_as_child(CHILD, name);
+        }
+        std::thread::spawn(|| crate::lan::start_listening().unwrap());
+        let socket = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        socket
+            .set_read_timeout(Some(std::time::Duration::from_secs(1)))
+            .unwrap();
+        let mut ping = RendezvousMessage::new();
+        ping.set_peer_discovery(PeerDiscovery {
+            cmd: "ping".to_owned(),
+            id: "nf-test".to_owned(),
+            ..Default::default()
+        });
+        let ping = ping.write_to_bytes().unwrap();
+        let answered = |tries: usize| {
+            (0..tries).any(|_| {
+                let target = ("127.0.0.1", (config::RENDEZVOUS_PORT + 3) as u16);
+                socket.send_to(&ping, target).ok();
+                let ok = socket.recv_from(&mut [0; 2048]).is_ok();
+                // Windows meldet einen noch nicht geöffneten Port sofort als Fehler
+                std::thread::sleep(std::time::Duration::from_millis(200));
+                ok
+            })
+        };
+        // Ohne die Vorgabe antwortet der Client, sonst würde der Test nichts belegen
+        assert!(answered(10));
+        while socket.recv_from(&mut [0; 2048]).is_ok() {}
+        for role in [
+            (|| apply_netfusion_windows_role(false)) as fn(),
+            || apply_netfusion_windows_role(true),
+            || apply_netfusion_android_role(false),
+        ] {
+            config::OVERWRITE_SETTINGS.write().unwrap().clear();
+            role();
+            // Auch eine gespeicherte Einstellung darf es nicht wieder einschalten
+            Config::set_option(keys::OPTION_ENABLE_LAN_DISCOVERY.to_owned(), "Y".to_owned());
+            assert!(!answered(2));
+        }
+    }
+
+    fn run_as_child(var: &str, name: &str) {
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", name, "--nocapture"])
+            .env(var, "1")
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        let errors = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{text}{errors}");
+        assert!(text.contains("1 passed"), "{text}");
     }
 
     #[tokio::test]

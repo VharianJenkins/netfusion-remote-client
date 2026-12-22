@@ -2874,6 +2874,11 @@ impl Connection<'_> {
         control_permissions: &Option<ControlPermissions>,
     ) -> bool {
         use hbb_common::rendezvous_proto::control_permissions::Permission;
+        // NetFusion Remote: Nur die Kunden-App ist "incoming". Dort gibt es keine Portweiterleitung,
+        // auch wenn der Server sie erlaubt.
+        if enable_prefix_option == keys::OPTION_ENABLE_TUNNEL && config::is_incoming_only() {
+            return false;
+        }
         if let Some(control_permissions) = control_permissions {
             let permission = match enable_prefix_option {
                 keys::OPTION_ENABLE_KEYBOARD => Some(Permission::keyboard),
@@ -7821,6 +7826,74 @@ mod test {
             hbb_common::timeout(5000, incoming).await,
             Ok(Ok(Ok(())))
         ));
+    }
+
+    // NetFusion Remote: Die Kunden-App lehnt Portweiterleitung schon bei der Anmeldung ab, auch wenn
+    // der Server sie erlaubt. Eigener Prozess, weil die Rolle für den ganzen Prozess gilt.
+    #[test]
+    fn kunden_app_lehnt_portweiterleitung_ab() {
+        const CHILD: &str = "NF_TEST_PORTWEITERLEITUNG";
+        const REFUSED: &str = "No permission of IP tunneling";
+        if std::env::var_os(CHILD).is_none() {
+            let name = "server::connection::test::kunden_app_lehnt_portweiterleitung_ab";
+            let out = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", name, "--nocapture"])
+                .env(CHILD, "1")
+                .output()
+                .unwrap();
+            let text = String::from_utf8_lossy(&out.stdout);
+            let errors = String::from_utf8_lossy(&out.stderr);
+            assert!(out.status.success(), "{text}{errors}");
+            assert!(text.contains("1 passed"), "{text}");
+            return;
+        }
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        // Techniker-App und Windows: Die Anmeldung kommt an der Prüfung vorbei
+        crate::common::apply_netfusion_android_role(true);
+        assert_ne!(rt.block_on(port_forward_login_error()), REFUSED);
+        crate::common::apply_netfusion_android_role(false);
+        assert_eq!(rt.block_on(port_forward_login_error()), REFUSED);
+    }
+
+    async fn port_forward_login_error() -> String {
+        let (served, mut controller, addr) = stalled_incoming().await;
+        let server = crate::server::new_for_test();
+        let meta = crate::server::ConnectionMeta {
+            // Portweiterleitung (Recht 7) vom Server ausdrücklich erlaubt (Wert 2)
+            control_permissions: Some(ControlPermissions {
+                permissions: 2 << (7 * 2),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        tokio::spawn(async move {
+            crate::server::create_tcp_connection(server, served, addr, false, meta).await
+        });
+        let login = msg(|m| {
+            let mut lr = LoginRequest {
+                my_id: "nf-test".to_owned(),
+                version: crate::VERSION.to_owned(),
+                ..Default::default()
+            };
+            lr.set_port_forward(PortForward {
+                host: "localhost".to_owned(),
+                port: 22,
+                ..Default::default()
+            });
+            m.set_login_request(lr);
+        });
+        controller.send(&login).await.unwrap();
+        hbb_common::timeout(5000, async {
+            loop {
+                let frame = controller.next().await.expect("Meldung vor dem Schließen");
+                let message = Message::parse_from_bytes(&frame.unwrap()).unwrap();
+                if let Some(message::Union::LoginResponse(r)) = message.union {
+                    break r.error().to_owned();
+                }
+            }
+        })
+        .await
+        .expect("Antwort auf die Anmeldung")
     }
 
     #[test]
