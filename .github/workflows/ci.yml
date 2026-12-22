@@ -182,7 +182,7 @@ jobs:
         save-if: ${{ github.ref == 'refs/heads/master' }}
 
     - name: Tests zu NetFusion
-      run: cargo test --locked --target=${{ matrix.job.target }} --lib --no-fail-fast -- netfusion_tests lang::
+      run: cargo test --locked --target=${{ matrix.job.target }} --lib --no-fail-fast -- netfusion_tests
 
   bridge:
     uses: ./.github/workflows/bridge.yml
