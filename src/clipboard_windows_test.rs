@@ -99,6 +99,7 @@ fn bilder_der_zwischenablage_werden_geprueft() {
         ("Zeilen fehlen", dibv5(4, 4, 1, &row)),
         ("breiter als die Daten", dibv5(64, 1, 1, &row)),
         ("ohne Farbebene", dibv5(4, 1, 0, &row)),
+        ("negative Breite", dibv5(-4, 1, 1, &row)),
     ] {
         copy(&broken);
         assert_eq!(paste().map(|(w, h, _)| (w, h)), None, "{name}");
