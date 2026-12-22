@@ -39,6 +39,9 @@ class ServerModel with ChangeNotifier {
   String _temporaryPasswordLength = "";
   bool _allowNumericOneTimePassword = false;
   String _approveMode = "";
+  bool _passwordModelLoaded = false;
+  String _permanentPasswordState = "";
+  int _permanentPasswordTick = 0;
   int _zeroClientLengthCounter = 0;
 
   late String _emptyIdShow;
@@ -83,6 +86,26 @@ class ServerModel with ChangeNotifier {
   }
 
   String get approveMode => _approveMode;
+
+  /// NetFusion Remote: Die Werte stammen vom laufenden Server, nicht mehr aus der eigenen Datei.
+  bool get passwordModelLoaded => _passwordModelLoaded;
+
+  /// 'Y' oder 'N', leer, solange der Server nicht geantwortet hat.
+  String get permanentPasswordState => _permanentPasswordState;
+
+  /// Nur für die Startseite. Fragt nach der ersten Antwort seltener, jede Abfrage öffnet
+  /// eine eigene Verbindung zum Server.
+  updatePermanentPasswordState() async {
+    if (_permanentPasswordState.isNotEmpty && ++_permanentPasswordTick < 5) {
+      return;
+    }
+    _permanentPasswordTick = 0;
+    final state = await bind.mainGetCommon(key: "nf-permanent-password-state");
+    if (state != _permanentPasswordState) {
+      _permanentPasswordState = state;
+      notifyListeners();
+    }
+  }
 
   setVerificationMethod(String method) async {
     await bind.mainSetOption(key: kOptionVerificationMethod, value: method);
@@ -226,6 +249,8 @@ class ServerModel with ChangeNotifier {
 
   updatePasswordModel() async {
     var update = false;
+    // Vor den Werten abfragen: Danach gelesene Werte stammen sicher vom Server
+    final synced = await bind.optionSynced();
     final temporaryPassword = await bind.mainGetTemporaryPassword();
     final verificationMethod =
         await bind.mainGetOption(key: kOptionVerificationMethod);
@@ -242,6 +267,10 @@ class ServerModel with ChangeNotifier {
       hideCm = false;
     }
     */
+    if (synced && !_passwordModelLoaded) {
+      _passwordModelLoaded = true;
+      update = true;
+    }
     if (_approveMode != approveMode) {
       _approveMode = approveMode;
       update = true;
