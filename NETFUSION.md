@@ -180,13 +180,13 @@ Vor dem Merge müssen auf dem Branch grün sein:
   `verbindungsfenster_laesst_sich_nicht_verstecken`, `direkter_ip_zugriff_bleibt_aus`,
   `freigabemodus_kennwort_wirkt_wie_beides`, `nur_bekannte_sonderformate_werden_angenommen`,
   `nur_passend_bemasste_bilder_werden_angenommen`, `sitzung_nur_mit_ausgehandeltem_schluessel`,
-  `relay_verlangt_immer_verschluesselung`, `aufzeichnung_bleibt_aus`, `techniker_nimmt_nicht_auf`,
-  `techniker_beginnt_keine_sitzung_ohne_schluessel`, `ohne_schluessel_nur_eine_meldung` und
+  `relay_verlangt_immer_verschluesselung`, `aufzeichnung_bleibt_aus`, `ohne_schluessel_nur_eine_meldung` und
   `portweiterleitung_nur_mit_ausgehandeltem_schluessel`
-- ebenfalls in `ci.yml`: `bildschirmfotos_werden_immer_abgelehnt` und
-  `techniker_bittet_nicht_um_bildschirmfotos`
+- Bildschirmfotos: `bildschirmfotos_werden_immer_abgelehnt` in `ci.yml` und
+  `techniker_bittet_nicht_um_bildschirmfotos` in `netfusion-testbau.yml`
 - `netfusion-testbau.yml`: Tests und Bau unter Windows, darunter `bilder_der_zwischenablage_werden_geprueft`
-  und `netfusion_startseite_test.dart` (Hinweistexte in der schmalen Spalte)
+  und `netfusion_startseite_test.dart` (Hinweistexte in der schmalen Spalte). Nur dort laufen auch
+  `techniker_nimmt_nicht_auf` und `techniker_beginnt_keine_sitzung_ohne_schluessel`
 - `netfusion-android.yml`: alle Flutter-Tests, darunter `netfusion_test.dart`, und beide Apps
 
 Danach mit dem neuen Bau die Verbindungstests von Assistent, Konsole und Apps wiederholen. Erst

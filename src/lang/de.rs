@@ -835,7 +835,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("unicode-input-tip", "Unicode-Text erfassen, der von Werkzeugen wie KeePassXC Auto-Type gesendet wird. Erfordert Eingabequelle 1."),
         ("Remote terminal access requires an active desktop session", "Der Fernzugriff auf das Terminal erfordert eine aktive Desktop-Sitzung"),
         ("nf_click_only_tip", "Niemand kann sich verbinden, ohne dass Sie zustimmen."),
-        ("nf_unattended_tip", "Auf diesem PC ist der dauerhafte Zugriff eingerichtet. NetFusion Systems kann sich ohne Ihre Bestätigung verbinden. Beenden können Sie ihn unter „Einstellungen → Sicherheit“. Dafür brauchen Sie Administratorrechte oder Ihre Entsperr-PIN."),
+        ("nf_unattended_tip", "Auf diesem PC ist der dauerhafte Zugriff eingerichtet. NetFusion Systems kann sich ohne Ihre Bestätigung verbinden. Beenden können Sie ihn unter „Einstellungen → Sicherheit“. Dafür brauchen Sie Administratorrechte."),
         ("nf_unattended_unknown_tip", "Ist der dauerhafte Zugriff eingerichtet, kann sich NetFusion Systems ohne Ihre Bestätigung verbinden."),
         ("nf_installed_beside_tip", "Auf diesem PC ist NetFusion Remote installiert. Ist der dauerhafte Zugriff eingerichtet, kann sich NetFusion Systems ohne Ihre Bestätigung verbinden."),
         ("nf_install_tip", "Die Installation bereitet diesen PC für den dauerhaften Zugriff vor. Ist er eingerichtet, kann sich NetFusion Systems ohne Ihre Bestätigung verbinden. Für eine einmalige Sitzung ist die Installation nicht nötig."),

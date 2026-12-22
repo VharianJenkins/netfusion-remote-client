@@ -16,12 +16,11 @@ class NfStartspalte extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(children: [
-        Expanded(
-          child: SingleChildScrollView(
-            controller: controller,
-            child: Column(key: inhaltKey, children: children),
-          ),
+        SingleChildScrollView(
+          controller: controller,
+          child: Column(key: inhaltKey, children: children),
         ),
+        Expanded(child: Container()),
       ]);
 }
 

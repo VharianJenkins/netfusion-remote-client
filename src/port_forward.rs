@@ -643,6 +643,7 @@ mod login_tests {
         lc: Arc<RwLock<LoginConfigHandler>>,
         pause: Duration,
         shown: Arc<RwLock<Vec<[String; 3]>>>,
+        id: String,
     }
 
     #[async_trait]
@@ -682,6 +683,9 @@ mod login_tests {
             .await.unwrap();
         }
         async fn handle_test_delay(&self, _t: TestDelay, _peer: &mut Stream) {}
+        fn get_id(&self) -> String {
+            self.id.clone()
+        }
         fn get_lch(&self) -> Arc<RwLock<LoginConfigHandler>> {
             self.lc.clone()
         }
@@ -694,6 +698,7 @@ mod login_tests {
             lc: Arc::new(RwLock::new(lc)),
             pause: Duration::ZERO,
             shown: Default::default(),
+            id: String::new(),
         }
     }
 
@@ -745,14 +750,14 @@ mod login_tests {
     // löst kein automatisches Wiederverbinden aus.
     #[test]
     fn ohne_schluessel_nur_eine_meldung() {
-        let ui = window();
+        let mut ui = window();
         assert!(!refuse_unencrypted(&ui, true));
         assert!(ui.shown.read().unwrap().is_empty());
         for (id, tip) in [
             ("123456789", "nf_key_renewal_tip"),
             ("192.0.2.1", "nf_direct_access_tip"),
         ] {
-            ui.lc.write().unwrap().id = id.to_owned();
+            ui.id = id.to_owned();
             assert!(refuse_unencrypted(&ui, false), "{id}");
             let shown = std::mem::take(&mut *ui.shown.write().unwrap());
             assert_eq!(shown, [["error", "Error", tip].map(str::to_owned)]);
@@ -768,10 +773,10 @@ mod login_tests {
     #[tokio::test]
     async fn portweiterleitung_nur_mit_ausgehandeltem_schluessel() {
         for mux in [false, true] {
-            let ui = window();
+            let mut ui = window();
             let device = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             let id = device.local_addr().unwrap().to_string();
-            ui.lc.write().unwrap().id = id.clone();
+            ui.id = id.clone();
             let local = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             let socket = TcpStream::connect(local.local_addr().unwrap()).await.unwrap();
             let mut forward = Framed::new(socket, BytesCodec::new());
