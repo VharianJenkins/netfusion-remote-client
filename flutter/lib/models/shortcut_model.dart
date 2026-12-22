@@ -230,8 +230,7 @@ class ShortcutModel {
       includeTabShortcuts: isDesktop,
       includeToolbarShortcut: desktopLayout,
       includeCloseTabShortcut: isDesktop,
-      includeSwitchSidesShortcut: isDesktop &&
-          bind.mainGetBuildinOption(key: kOptionHideToolbarSwitchSides) != 'Y',
+      includeSwitchSidesShortcut: isDesktop,
       includeRecordingShortcut:
           !isWeb && !isIOS && !isOptionFixed(kOptionEnableRecordSession),
       includeResetCanvasShortcut: isMobile,

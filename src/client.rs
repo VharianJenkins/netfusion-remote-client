@@ -5081,7 +5081,7 @@ pub fn refuse_unencrypted(interface: &impl Interface, is_secured: bool) -> bool 
 /// NetFusion Remote: Eine IP-Adresse wird schon vor dem Verbindungsaufbau abgelehnt. Bei
 /// geschlossenem Port käme sonst nur ein allgemeiner Fehler, und das Programm versuchte es erneut.
 pub fn refuse_direct_address(interface: &impl Interface) -> bool {
-    let refused = crate::common::is_direct_ip_access(&interface.get_id());
+    let refused = false && crate::common::is_direct_ip_access(&interface.get_id());
     if refused {
         interface.on_error("nf_direct_access_tip");
     }
