@@ -32,6 +32,9 @@ class _Binding extends Fake implements RustdeskImpl {
   bool isDisableGroupPanel({dynamic hint}) => false;
 
   @override
+  bool isCustomClient({dynamic hint}) => false;
+
+  @override
   bool mainIsInstalled({dynamic hint}) => true;
 
   // Vorgabe der installierten Version, siehe apply_netfusion_windows_role
