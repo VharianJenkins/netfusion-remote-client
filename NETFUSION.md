@@ -176,8 +176,8 @@ Vor dem Merge müssen auf dem Branch grün sein:
   `nur_passend_bemasste_bilder_werden_angenommen`, `sitzung_nur_mit_ausgehandeltem_schluessel`,
   `relay_verlangt_immer_verschluesselung`, `aufzeichnung_bleibt_aus`, `ohne_schluessel_nur_eine_meldung` und
   `portweiterleitung_nur_mit_ausgehandeltem_schluessel`
-- `netfusion-testbau.yml`: Tests und Bau unter Windows, darunter `bilder_der_zwischenablage_werden_geprueft`.
-  Nur dort laufen auch
+- `netfusion-testbau.yml`: Tests und Bau unter Windows, darunter `bilder_der_zwischenablage_werden_geprueft`
+  und `netfusion_startseite_test.dart` (Hinweistexte in der schmalen Spalte). Nur dort laufen auch
   `techniker_nimmt_nicht_auf` und `techniker_beginnt_keine_sitzung_ohne_schluessel`
 - `netfusion-android.yml`: alle Flutter-Tests, darunter `netfusion_test.dart`, und beide Apps
 
