@@ -45,7 +45,12 @@ der **AGPL-3.0**; der vollständige Quellcode aller Änderungen liegt in diesem 
 
 *Actions → NetFusion Remote – Android → Run workflow*. Nötig sind die beiden Variablen unten und die
 Secrets `ANDROID_SIGNING_KEY` (PKCS12, Base64, Alias `netfusion`) und `ANDROID_KEY_STORE_PASSWORD`.
-Updates müssen immer mit demselben Schlüssel signiert werden.
+Updates müssen immer mit demselben Schlüssel signiert werden. Der Workflow veröffentlicht nichts, die APKs
+liegen einen Tag als Artefakte am Lauf. Fehlt eine der beiden Variablen, bricht er sofort ab.
+
+Windows und Android zählen getrennt: Die Windows-Version folgt `Cargo.toml` (1.5.x), die der Apps steht als
+`APP_VERSION` in `netfusion-android.yml` (0.x) und gilt für beide Apps. Die 0.2.0 ist schon veröffentlicht,
+deshalb geht es mit 0.3.0 weiter. Den `versionCode` liefert die Laufnummer des Workflows, er steigt von selbst.
 
 ## Build
 
@@ -113,6 +118,11 @@ Danach mit dem neuen Bau die Verbindungstests von Assistent, Konsole und Apps wi
 `netfusion-build.yml` auf `master` veröffentlicht die Windows-Programme.
 
 ### Bewusst nicht übernommen
+
+Übernommen werden nur Korrekturen für Windows oder Android, die den Zugang, die Rechte, das Ende einer
+Sitzung, die Verschlüsselung oder bekannte Lücken in Abhängigkeiten betreffen. Alles andere (andere Systeme,
+Bedienung, Übersetzungen, neue Funktionen) bleibt bis zum nächsten Wechsel auf eine neue RustDesk-Version
+liegen; die Tabelle nennt nur die Grenzfälle.
 
 | Commit im Original | Inhalt | Grund | Wiedervorlage |
 |---|---|---|---|
