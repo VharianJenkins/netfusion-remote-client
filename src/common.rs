@@ -2614,6 +2614,17 @@ fn apply_netfusion_windows_role(installed: bool) {
         .unwrap()
         .insert("allow-hide-cm".to_owned(), "N".to_owned());
     disable_lan_discovery();
+    disable_direct_access();
+}
+
+/// Eingehende Verbindungen kommen nur über den eigenen Server. Ausgehende
+/// Verbindungen des Technikers sind davon nicht betroffen.
+#[cfg(any(windows, target_os = "android", test))]
+fn disable_direct_access() {
+    config::OVERWRITE_SETTINGS
+        .write()
+        .unwrap()
+        .insert(keys::OPTION_DIRECT_SERVER.to_owned(), "N".to_owned());
 }
 
 /// Datenschutz: RustDesk nennt jedem im lokalen Netz auf Anfrage Nummer, Rechnername, Benutzername
@@ -2644,6 +2655,7 @@ pub(crate) fn apply_netfusion_android_role(technician: bool) {
         "conn-type".to_owned(),
         if technician { "outgoing" } else { "incoming" }.to_owned(),
     );
+    disable_direct_access();
     if technician {
         return;
     }

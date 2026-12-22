@@ -840,6 +840,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("nf_installed_beside_tip", "Auf diesem PC ist NetFusion Remote installiert. Ist der dauerhafte Zugriff eingerichtet, kann sich NetFusion Systems ohne Ihre Bestätigung verbinden."),
         ("nf_install_tip", "Die Installation bereitet diesen PC für den dauerhaften Zugriff vor. Ist er eingerichtet, kann sich NetFusion Systems ohne Ihre Bestätigung verbinden. Für eine einmalige Sitzung ist die Installation nicht nötig."),
         ("nf_remove_access", "Dauerhaften Zugriff beenden"),
-        ("nf_remove_access_tip", "Danach kann sich niemand mehr ohne Ihre Zustimmung verbinden. Eine laufende Verbindung bleibt bestehen, bis Sie sie trennen. Wieder einrichten kann den dauerhaften Zugriff nur NetFusion Systems."),
+        ("nf_remove_access_tip", "Danach kann sich niemand mehr ohne Ihre Zustimmung verbinden. Eine laufende Verbindung bleibt bestehen, bis Sie sie trennen. Danach muss NetFusion Systems den dauerhaften Zugriff neu einrichten."),
+        ("nf_access", "Zugang"),
     ].iter().cloned().collect();
 }

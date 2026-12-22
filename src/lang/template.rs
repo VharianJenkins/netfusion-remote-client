@@ -841,5 +841,6 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("nf_install_tip", ""),
         ("nf_remove_access", ""),
         ("nf_remove_access_tip", ""),
+        ("nf_access", ""),
     ].iter().cloned().collect();
 }

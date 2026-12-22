@@ -3,6 +3,11 @@
 
 const _festesKennwort = 'use-permanent-password';
 
+/// Der Freigabemodus „Kennwort“ wirkt wie „Beides“, siehe src/server/connection.rs. Er kann noch
+/// gespeichert sein oder vom Server kommen.
+String nfFreigabemodus(String gespeichert) =>
+    gespeichert == 'password' ? '' : gespeichert;
+
 /// Schlüssel des Hinweistexts, oder null, solange noch nichts feststeht.
 ///
 /// [portabel]: Dieses Programm gibt die Annahme per Klick fest vor.
