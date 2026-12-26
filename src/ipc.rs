@@ -3,6 +3,9 @@ mod ipc_auth;
 #[cfg(all(windows, test))]
 #[path = "ipc/config_tests.rs"]
 pub(crate) mod config_tests;
+#[cfg(all(windows, test))]
+#[path = "ipc/cm_tests.rs"]
+pub(crate) mod cm_tests;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 #[path = "ipc/unix_credentials.rs"]
 pub(crate) mod unix_credentials;
@@ -1586,6 +1589,18 @@ fn user_main_ipc_server_uid() -> ResultType<u32> {
     select_server_uid_for_user_main_ipc(&server_uids, active_uid(), prefer_root)
 }
 
+/// NetFusion Remote: Die Gegenstelle ist nicht unser Annahmefenster oder ließ sich nicht prüfen.
+#[derive(Debug)]
+pub struct UntrustedCm;
+
+impl std::fmt::Display for UntrustedCm {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "The connection manager could not be verified")
+    }
+}
+
+impl std::error::Error for UntrustedCm {}
+
 pub async fn connect(ms_timeout: u64, postfix: &str) -> ResultType<ConnectionTmpl<ConnClient>> {
     #[cfg(windows)]
     if is_windows_main_or_service_ipc(postfix) {
@@ -1596,6 +1611,12 @@ pub async fn connect(ms_timeout: u64, postfix: &str) -> ResultType<ConnectionTmp
             )
             .await??,
         ));
+    }
+    #[cfg(windows)]
+    if postfix == "_cm" {
+        let path = Config::ipc_path(postfix);
+        let client = timeout(ms_timeout, ipc_windows::connect_cm(&path)).await??;
+        return Ok(ConnectionTmpl::new(client));
     }
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     {

@@ -86,15 +86,7 @@ fn open_pipe(path: &str) -> io::Result<ConnectionClient> {
 /// and executable, and no lower elevation than the client.
 /// The caller must enforce the timeout, including retries while all instances are busy.
 pub(super) async fn connect(path: &str, postfix: &str) -> ResultType<ConnectionClient> {
-    let client = loop {
-        match open_pipe(path) {
-            Ok(client) => break client,
-            Err(error) if error.raw_os_error() == Some(ERROR_PIPE_BUSY.0 as i32) => {
-                sleep(PIPE_BUSY_RETRY).await;
-            }
-            Err(error) => return Err(error.into()),
-        }
-    };
+    let client = open_when_free(path).await?;
     // The UI can own the main pipe while an installed service is unavailable.
     if let Err(error) = ensure_server(&client, config::is_service_ipc_postfix(postfix)) {
         hbb_common::throttled_log!(
@@ -109,23 +101,81 @@ pub(super) async fn connect(path: &str, postfix: &str) -> ResultType<ConnectionC
     Ok(client)
 }
 
-fn ensure_server(client: &ConnectionClient, require_system: bool) -> ResultType<()> {
+async fn open_when_free(path: &str) -> io::Result<ConnectionClient> {
+    loop {
+        match open_pipe(path) {
+            Err(error) if error.raw_os_error() == Some(ERROR_PIPE_BUSY.0 as i32) => {
+                sleep(PIPE_BUSY_RETRY).await;
+            }
+            result => return result,
+        }
+    }
+}
+
+/// NetFusion Remote: Verbindet mit dem Annahmefenster und prüft die Gegenstelle, bevor Daten fließen.
+/// Geprüft wird genau diese Verbindung. Gibt es mehrere Instanzen der Pipe, zählt also jede für sich,
+/// und zwischen Prüfung und Nutzung kann sie nicht wechseln. Das Zeitlimit setzt der Aufrufer.
+pub(super) async fn connect_cm(path: &str) -> ResultType<ConnectionClient> {
+    let checked = match open_when_free(path).await {
+        Ok(client) => ensure_cm(&client).map(|()| client),
+        // Die Pipe gibt es, aber sie lässt sich nicht prüfen
+        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => Err(error.into()),
+        Err(error) => return Err(error.into()),
+    };
+    checked.map_err(|error| {
+        hbb_common::throttled_log!(
+            AUTH_LOG_INTERVAL,
+            warn,
+            "Rejected connection manager at '{}': {}",
+            path,
+            error
+        );
+        super::UntrustedCm.into()
+    })
+}
+
+/// Das Annahmefenster ist dasselbe Programm in derselben Windows-Sitzung. Der Dienst läuft als SYSTEM
+/// und startet es als angemeldeter Benutzer (`run_as_user`). Eigentümer und Rechte der Pipe wie in
+/// `ensure_server` passen deshalb nicht. Läuft der Server mit den Rechten des Benutzers, darf das
+/// Fenster nicht weniger Rechte haben als er.
+fn ensure_cm(client: &ConnectionClient) -> ResultType<()> {
     let pipe = HANDLE(client.as_raw_handle());
+    let pid = server_process_id(pipe)?;
+    ensure_same_session(pipe)?;
+    super::ipc_auth::ensure_peer_executable_matches_current_by_pid_opt(Some(pid), "_cm")?;
+    if !platform::is_root() && platform::is_elevated(None)? && !platform::is_elevated(Some(pid))? {
+        bail!("Connection manager is less privileged than the client");
+    }
+    Ok(())
+}
+
+fn server_process_id(pipe: HANDLE) -> ResultType<u32> {
     let mut pid = 0;
     unsafe { GetNamedPipeServerProcessId(pipe, &mut pid) }
         .context("Failed to resolve IPC server process")?;
     if pid == 0 {
         bail!("IPC server process is unavailable");
     }
-    if ensure_pipe_security(pipe, require_system)? {
-        return Ok(());
-    }
+    Ok(pid)
+}
+
+fn ensure_same_session(pipe: HANDLE) -> ResultType<()> {
     let mut session = 0;
     unsafe { GetNamedPipeServerSessionId(pipe, &mut session) }
         .context("Failed to resolve IPC server session")?;
     if platform::get_current_process_session_id() != Some(session) {
         bail!("IPC server belongs to a different session");
     }
+    Ok(())
+}
+
+fn ensure_server(client: &ConnectionClient, require_system: bool) -> ResultType<()> {
+    let pipe = HANDLE(client.as_raw_handle());
+    let pid = server_process_id(pipe)?;
+    if ensure_pipe_security(pipe, require_system)? {
+        return Ok(());
+    }
+    ensure_same_session(pipe)?;
     super::ipc_auth::ensure_peer_executable_matches_current_by_pid_opt(Some(pid), "")?;
     if platform::is_elevated(None)? && !platform::is_elevated(Some(pid))? {
         bail!("IPC server is less privileged than the client");

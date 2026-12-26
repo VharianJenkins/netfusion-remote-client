@@ -478,6 +478,15 @@ jobs:
           # Its Windows tests run nowhere else.
           cargo test --locked --release -p clipboard
 
+      - name: Gegenstelle des Annahmefensters mit Dienst- und Benutzerrechten testen
+        if: matrix.job.arch == 'x86_64'
+        shell: bash
+        run: |
+          FEATURES=$(python3 ./build.py --portable --flutter --skip-portable-pack --hwcodec ${{ matrix.job.build-args }} --print-features)
+          TEST_EXE=$(cargo test --locked --release --lib --features "$FEATURES" --no-run --message-format=json \
+            | python3 -c "import json,sys; print([m['executable'] for m in map(json.loads, sys.stdin) if m.get('executable')][-1])")
+          pwsh -NoProfile -File .github/scripts/annahmefenster-dienst.ps1 -Programm "$TEST_EXE"
+
       - name: find Runner.res
         # Windows: find Runner.res (compiled from ./flutter/windows/runner/Runner.rc), copy to ./Runner.res
         # Runner.rc does not contain actual version, but Runner.res does
