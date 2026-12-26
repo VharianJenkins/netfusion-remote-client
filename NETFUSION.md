@@ -47,6 +47,11 @@ der **AGPL-3.0**; der vollständige Quellcode aller Änderungen liegt in diesem 
     `nummer@server` sind gesperrt, `nummer/r` (immer über das Relay) geht weiter. Die Meldung kommt
     vor dem Verbindungsaufbau (`refuse_foreign_address` in `src/client.rs`).
   - Die frühere Nachfrage ist aus Oberfläche und Programm entfernt.
+- Der Server spricht nur mit dem eigenen Annahmefenster (`connect_cm` in `src/ipc/windows.rs`, nur Windows).
+  Vor dem ersten Datensatz prüft er auf genau dieser Verbindung Prozess, Windows-Sitzung und Programmpfad.
+  Passt etwas nicht oder lässt es sich nicht prüfen, endet die Verbindung.
+  - Laufen die installierte und die portable Version gleichzeitig, passt der Programmpfad nicht zusammen. Bis
+    das andere Annahmefenster geschlossen ist, werden neue Verbindungen dann beendet.
 - Portweiterleitung, auch für RDP, nur mit Mux (`src/port_forward.rs`, `src/port_forward_mux.rs`): Alle Zugriffe
   einer Weiterleitung laufen über einen gemeinsamen, verschlüsselten Tunnel. Der Schalter dafür entfällt
   (`require_port_forward_mux` in `src/common.rs`). Nutzt eine Seite kein Mux, sagt eine Meldung, wo NetFusion
@@ -176,6 +181,8 @@ Einmal im Monat und nach jeder Version von RustDesk. Zuletzt geprüft am 21.12.2
      `handle_request_relay` in `src/rendezvous_mediator.rs`, `refuse_unencrypted` in `src/client.rs`)
    - keine Verbindung zu einer IP-Adresse oder über einen anderen Server: `refuse_foreign_address` steht in
      `src/client/io_loop.rs` und am Anfang von `listen` in `src/port_forward.rs`
+   - Gegenstelle des Annahmefensters prüfen: `connect` in `src/ipc.rs` nutzt für `_cm` immer `connect_cm`,
+     `start_ipc` in `src/server/connection.rs` beendet sonst die Verbindung (`UntrustedCm`)
    - Portweiterleitung nur mit Mux (`connect_port_forward_if_needed` in `src/server/connection.rs`,
      `login_mux` in `src/port_forward.rs`)
    - kein Ton in der Kunden-App (`audio_refused` in `src/server/connection.rs`, `createAudioRecorder` in
@@ -205,6 +212,9 @@ Vor dem Merge müssen auf dem Branch grün sein:
   `abgeschaltetes_hat_kein_tastenkuerzel` in `ci.yml`, `shortcut_model_test.dart` in `netfusion-testbau.yml`
 - Bildschirmfotos: `bildschirmfotos_werden_beantwortet` in `ci.yml` und `techniker_bittet_um_bildschirmfoto`
   in `netfusion-testbau.yml`
+- Annahmefenster: `annahmefenster_gegenstelle_wird_geprueft`, `annahmefenster_jede_instanz_wird_geprueft`,
+  `nur_das_eigene_annahmefenster_nimmt_an` und `.github/scripts/annahmefenster-dienst.ps1` in
+  `netfusion-testbau.yml`
 - `netfusion-testbau.yml`: Tests und Bau unter Windows, darunter `bilder_der_zwischenablage_werden_geprueft`
   und `netfusion_startseite_test.dart` (Hinweistexte in der schmalen Spalte). Nur dort laufen auch
   `techniker_nimmt_nicht_auf` und `techniker_beginnt_keine_sitzung_ohne_schluessel`

@@ -2939,9 +2939,10 @@ impl Connection<'_> {
                     log::warn!("ipc to connection manager exit: {}", err);
                     // https://github.com/rustdesk/rustdesk-server-pro/discussions/382#discussioncomment-10525725, cm may start failed
                     #[cfg(windows)]
-                    if !crate::platform::is_prelogin()
-                        && !err.to_string().contains(crate::platform::EXPLORER_EXE)
-                        && !crate::hbbs_http::sync::is_pro()
+                    if err.is::<ipc::UntrustedCm>()
+                        || !crate::platform::is_prelogin()
+                            && !err.to_string().contains(crate::platform::EXPLORER_EXE)
+                            && !crate::hbbs_http::sync::is_pro()
                     {
                         allow_err!(tx_from_cm_clone.send(Data::CmErr(err.to_string())));
                     }
@@ -6583,10 +6584,16 @@ async fn start_ipc(
         }
         sleep(1.).await;
     }
-    let mut stream = None;
-    if let Ok(s) = crate::ipc::connect(1000, "_cm").await {
-        stream = Some(s);
-    }
+    // NetFusion Remote: Ist die Gegenstelle nicht unser Annahmefenster, endet die Verbindung. Es wird
+    // dann auch kein eigenes gestartet, denn neben ihr könnte es seine Pipe nicht anlegen.
+    let connect_cm = || async {
+        match crate::ipc::connect(1000, "_cm").await {
+            Ok(s) => Ok(Some(s)),
+            Err(err) if err.is::<ipc::UntrustedCm>() => Err(err),
+            Err(_) => Ok(None),
+        }
+    };
+    let mut stream = connect_cm().await?;
     if stream.is_none() {
         let args = vec!["--cm"];
         let run_done;
@@ -6625,8 +6632,8 @@ async fn start_ipc(
         }
         for _ in 0..20 {
             sleep(0.3).await;
-            if let Ok(s) = crate::ipc::connect(1000, "_cm").await {
-                stream = Some(s);
+            stream = connect_cm().await?;
+            if stream.is_some() {
                 break;
             }
         }
@@ -7997,6 +8004,69 @@ mod test {
         let refused = |sid: &str| (sid.to_owned(), false, Vec::new());
         let [above, negative] = ["nf-sid-1", "nf-sid--1"].map(refused);
         assert_eq!(answers, [Some(picture), Some(above), Some(negative)]);
+    }
+
+    // NetFusion Remote: Nur das eigene Annahmefenster kann eine Verbindung annehmen. Bei jeder anderen
+    // Gegenstelle endet sie, portabel und installiert.
+    #[cfg(windows)]
+    #[test]
+    fn nur_das_eigene_annahmefenster_nimmt_an() {
+        const CHILD: &str = "NF_TEST_ANNAHMEFENSTER";
+        if std::env::var_os(CHILD).is_none() {
+            let name = "server::connection::test::nur_das_eigene_annahmefenster_nimmt_an";
+            return crate::common::netfusion_tests::run_as_child(CHILD, name);
+        }
+        use crate::ipc::cm_tests::Gegenstelle;
+        *config::APP_NAME.write().unwrap() = format!("NetFusion-Test-{}", std::process::id());
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        // Ob die Sitzung beginnt, ob die Verbindung endet, und ob die Gegenstelle Daten bekam
+        let ask = |eigene: bool| {
+            let mut cm = Gegenstelle::starten(&Config::ipc_path("_cm"), eigene);
+            let (accepted, closed) = rt.block_on(async {
+                let (served, mut controller, addr) = stalled_incoming().await;
+                let server = crate::server::new_for_test();
+                tokio::spawn(async move {
+                    let meta = Default::default();
+                    crate::server::create_tcp_connection(server, served, addr, false, meta).await
+                });
+                let result = hbb_common::timeout(20_000, async {
+                    while let Some(Ok(frame)) = controller.next().await {
+                        let message = Message::parse_from_bytes(&frame).unwrap();
+                        match message.union {
+                            Some(message::Union::Hash(_)) => {
+                                let lr = LoginRequest {
+                                    username: Config::get_id(),
+                                    my_id: "nf-test".to_owned(),
+                                    version: crate::VERSION.to_owned(),
+                                    ..Default::default()
+                                };
+                                let login = msg(|m| m.set_login_request(lr));
+                                controller.send(&login).await.unwrap();
+                            }
+                            Some(message::Union::LoginResponse(r))
+                                if r.error() != crate::client::LOGIN_MSG_NO_PASSWORD_ACCESS =>
+                            {
+                                return (true, false);
+                            }
+                            _ => {}
+                        }
+                    }
+                    (false, true)
+                });
+                result.await.unwrap_or((false, false))
+            });
+            (accepted, closed, cm.beenden().contains("empfangen"))
+        };
+        let mut results = Vec::new();
+        for installed in [false, true] {
+            crate::common::apply_netfusion_windows_role(installed);
+            results.push([ask(false), ask(true)]);
+        }
+        if let Some(dir) = Config::file().parent() {
+            std::fs::remove_dir_all(dir).ok();
+        }
+        let expected = [(false, true, false), (true, false, true)];
+        assert_eq!(results, [expected, expected]);
     }
 
     // NetFusion Remote: Ohne ausgehandelten Schlüssel beginnt keine Sitzung. Passt der beim Server
