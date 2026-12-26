@@ -6587,7 +6587,7 @@ async fn start_ipc(
     // NetFusion Remote: Ist die Gegenstelle nicht unser Annahmefenster, endet die Verbindung. Es wird
     // dann auch kein eigenes gestartet, denn neben ihr könnte es seine Pipe nicht anlegen.
     let connect_cm = || async {
-        match crate::ipc::connect(1000, "_cm").await {
+        match crate::ipc::connect_cm(1000).await {
             Ok(s) => Ok(Some(s)),
             Err(err) if err.is::<ipc::UntrustedCm>() => Err(err),
             Err(_) => Ok(None),

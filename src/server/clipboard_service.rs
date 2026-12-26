@@ -34,7 +34,7 @@ static CLIPBOARD_SERVICE_OK: AtomicBool = AtomicBool::new(false);
 struct Handler {
     ctx: Option<ClipboardContext>,
     #[cfg(target_os = "windows")]
-    stream: Option<ipc::ConnectionTmpl<parity_tokio_ipc::ConnectionClient>>,
+    stream: Option<ipc::Connection>,
     #[cfg(target_os = "windows")]
     rt: Option<Runtime>,
 }
@@ -274,7 +274,7 @@ impl Handler {
             };
         }
         if !is_sent {
-            let mut stream = rt.block_on(crate::ipc::connect(100, "_cm"))?;
+            let mut stream = rt.block_on(crate::ipc::connect_cm(100))?;
             rt.block_on(stream.send(&Data::ClipboardNonFile(None)))?;
             self.stream = Some(stream);
         }

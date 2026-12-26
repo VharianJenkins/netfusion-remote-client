@@ -82,7 +82,7 @@ impl Drop for Gegenstelle {
     }
 }
 
-/// Läuft nur als eigener Prozess. Schickt jedem, der sich verbindet, eine Zustimmung und meldet, ob
+/// Läuft nur als eigener Prozess. Antwortet wie das Annahmefenster, schickt eine Zustimmung und meldet, ob
 /// vom Server Daten kamen.
 #[tokio::test]
 async fn stellt_die_pipe() {
@@ -91,7 +91,7 @@ async fn stellt_die_pipe() {
     };
     let antwort = if std::env::var_os(ZUSATZ).is_some() { Data::Close } else { Data::Authorize };
     let mut erste = std::env::var_os(ZUSATZ).is_none();
-    // Wie das Annahmefenster in new_listener: ohne eigene Rechte an der Pipe
+    // Wie new_listener beim Annahmefenster: mit den Standardrechten der Pipe
     let mut anlegen = || {
         let instanz = ServerOptions::new().first_pipe_instance(erste).create(&pipe);
         erste = false;
@@ -106,9 +106,13 @@ async fn stellt_die_pipe() {
             wartend.disconnect().ok();
             continue;
         }
-        let mut verbindung = Connection::new(std::mem::replace(&mut wartend, anlegen()));
+        let anfrage = Connection::new(std::mem::replace(&mut wartend, anlegen()));
         let antwort = antwort.clone();
         tokio::spawn(async move {
+            let Ok(mut verbindung) = ipc_windows::answer_cm(anfrage).await else {
+                println!("getrennt");
+                return;
+            };
             verbindung.send(&antwort).await.ok();
             while verbindung.next().await.is_ok() {
                 println!("empfangen");
@@ -142,15 +146,15 @@ fn ich() -> String {
 }
 
 /// Wartet, bis es die Pipe gibt. Ein Fehler heißt immer: Gegenstelle abgelehnt.
-async fn verbinden(pipe: &str) -> ResultType<ConnectionTmpl<ConnClient>> {
+async fn verbinden(pipe: &str) -> ResultType<Connection> {
     let ende = Instant::now() + WARTEN;
     loop {
-        match ipc_windows::connect_cm(pipe).await {
+        match ipc_windows::connect_cm(pipe, 1000).await {
             Err(err) if !err.is::<UntrustedCm>() => {
                 assert!(Instant::now() < ende, "Pipe nicht erreichbar: {err}");
                 sleep(Duration::from_millis(50)).await;
             }
-            ergebnis => return ergebnis.map(ConnectionTmpl::new),
+            ergebnis => return ergebnis,
         }
     }
 }
@@ -171,7 +175,7 @@ async fn annahmefenster_gegenstelle_wird_geprueft() {
     }
 }
 
-// Mehrere Instanzen derselben Pipe: Jede Verbindung wird für sich geprüft.
+// Mehrere Instanzen derselben Pipe: Benutzt wird nur die Verbindung, die das eigene Programm geöffnet hat.
 #[tokio::test]
 async fn annahmefenster_jede_instanz_wird_geprueft() {
     let pipe = parity_tokio_ipc::dummy_endpoint();

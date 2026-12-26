@@ -48,8 +48,9 @@ der **AGPL-3.0**; der vollständige Quellcode aller Änderungen liegt in diesem 
     vor dem Verbindungsaufbau (`refuse_foreign_address` in `src/client.rs`).
   - Die frühere Nachfrage ist aus Oberfläche und Programm entfernt.
 - Der Server spricht nur mit dem eigenen Annahmefenster (`connect_cm` in `src/ipc/windows.rs`, nur Windows).
-  Vor dem ersten Datensatz prüft er auf genau dieser Verbindung Prozess, Windows-Sitzung und Programmpfad.
-  Passt etwas nicht oder lässt es sich nicht prüfen, endet die Verbindung.
+  Das Fenster ruft dafür über eine eigene Pipe zurück (`answer_cm`). Vor dem ersten Datensatz prüft der Server
+  auf dieser Verbindung Prozess, Windows-Sitzung und Programmpfad. Passt etwas nicht oder lässt es sich nicht
+  prüfen, endet die Verbindung.
   - Laufen die installierte und die portable Version gleichzeitig, passt der Programmpfad nicht zusammen. Bis
     das andere Annahmefenster geschlossen ist, werden neue Verbindungen dann beendet.
 - Portweiterleitung, auch für RDP, nur mit Mux (`src/port_forward.rs`, `src/port_forward_mux.rs`): Alle Zugriffe
@@ -181,7 +182,7 @@ Einmal im Monat und nach jeder Version von RustDesk. Zuletzt geprüft am 21.12.2
      `handle_request_relay` in `src/rendezvous_mediator.rs`, `refuse_unencrypted` in `src/client.rs`)
    - keine Verbindung zu einer IP-Adresse oder über einen anderen Server: `refuse_foreign_address` steht in
      `src/client/io_loop.rs` und am Anfang von `listen` in `src/port_forward.rs`
-   - Gegenstelle des Annahmefensters prüfen: `connect` in `src/ipc.rs` nutzt für `_cm` immer `connect_cm`,
+   - Gegenstelle des Annahmefensters prüfen: nur `connect_cm` in `src/ipc.rs` führt zu `_cm`,
      `start_ipc` in `src/server/connection.rs` beendet sonst die Verbindung (`UntrustedCm`)
    - Portweiterleitung nur mit Mux (`connect_port_forward_if_needed` in `src/server/connection.rs`,
      `login_mux` in `src/port_forward.rs`)

@@ -1,6 +1,12 @@
+use super::{Connection, ConnectionTmpl, Data};
 use crate::platform::windows as platform;
-use hbb_common::{anyhow::Context, bail, config, tokio::time::sleep, ResultType};
-use parity_tokio_ipc::{ConnectionClient, SecurityAttributes};
+use hbb_common::{
+    anyhow::{Context, Error},
+    bail, config, timeout,
+    tokio::time::sleep,
+    ResultType,
+};
+use parity_tokio_ipc::{ConnectionClient, Endpoint, SecurityAttributes};
 use std::{
     ffi::c_void,
     fs::OpenOptions,
@@ -23,7 +29,9 @@ use windows::{
         Storage::FileSystem::{
             FILE_FLAG_OVERLAPPED, FILE_GENERIC_READ, FILE_WRITE_DATA, SECURITY_IDENTIFICATION,
         },
-        System::Pipes::{GetNamedPipeServerProcessId, GetNamedPipeServerSessionId},
+        System::Pipes::{
+            GetNamedPipeClientProcessId, GetNamedPipeServerProcessId, GetNamedPipeServerSessionId,
+        },
     },
 };
 
@@ -31,6 +39,7 @@ use windows::{
 // https://learn.microsoft.com/en-us/windows/win32/ipc/named-pipe-security-and-access-rights
 const CLIENT_ACCESS: u32 = FILE_GENERIC_READ.0 | FILE_WRITE_DATA.0;
 const PIPE_BUSY_RETRY: Duration = Duration::from_millis(50);
+const CM_CALLBACK_TIMEOUT: u64 = 3_000;
 const AUTH_LOG_INTERVAL: Duration = Duration::from_secs(5);
 const SYSTEM_SID: &str = "S-1-5-18";
 const ACCESS_ALLOWED_ACE_TYPE_U8: u8 = 0;
@@ -113,16 +122,21 @@ async fn open_when_free(path: &str) -> io::Result<ConnectionClient> {
 }
 
 /// NetFusion Remote: Verbindet mit dem Annahmefenster und prüft die Gegenstelle, bevor Daten fließen.
-/// Geprüft wird genau diese Verbindung. Gibt es mehrere Instanzen der Pipe, zählt also jede für sich,
-/// und zwischen Prüfung und Nutzung kann sie nicht wechseln. Das Zeitlimit setzt der Aufrufer.
-pub(super) async fn connect_cm(path: &str) -> ResultType<ConnectionClient> {
-    let checked = match open_when_free(path).await {
-        Ok(client) => ensure_cm(&client).map(|()| client),
+///
+/// Zur Pipe nennt Windows nur den Prozess, der sie angelegt hat, nicht den hinter der einzelnen
+/// Instanz. Deshalb ruft das Annahmefenster über eine eigene Pipe zurück (`answer_cm`). Dort nennt
+/// Windows den Prozess, der die Verbindung geöffnet hat. Nur sie wird weiter benutzt.
+///
+/// Jeder andere Fehler als `UntrustedCm` heißt, dass es das Annahmefenster noch nicht gibt.
+/// `ms_timeout` gilt für das Öffnen der Pipe, danach gilt `CM_CALLBACK_TIMEOUT`.
+pub(super) async fn connect_cm(path: &str, ms_timeout: u64) -> ResultType<Connection> {
+    let client = match timeout(ms_timeout, open_when_free(path)).await? {
         // Die Pipe gibt es, aber sie lässt sich nicht prüfen
-        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => Err(error.into()),
-        Err(error) => return Err(error.into()),
+        Err(error) if error.kind() != io::ErrorKind::PermissionDenied => return Err(error.into()),
+        result => result,
     };
-    checked.map_err(|error| {
+    let verified = async { request_cm_callback(client?).await };
+    verified.await.map_err(|error: Error| {
         hbb_common::throttled_log!(
             AUTH_LOG_INTERVAL,
             warn,
@@ -134,48 +148,80 @@ pub(super) async fn connect_cm(path: &str) -> ResultType<ConnectionClient> {
     })
 }
 
+async fn request_cm_callback(client: ConnectionClient) -> ResultType<Connection> {
+    let mut pid = 0;
+    unsafe { GetNamedPipeServerProcessId(HANDLE(client.as_raw_handle()), &mut pid) }
+        .context("Failed to resolve connection manager process")?;
+    ensure_cm_process(pid)?;
+
+    let id = uuid::Uuid::new_v4();
+    let mut endpoint = Endpoint::new(cm_callback_path(&id));
+    endpoint.set_security_attributes(listener_security_attributes()?);
+    let mut incoming = endpoint.incoming()?;
+    let mut request = ConnectionTmpl::new(client);
+    request.send(&Data::CmCallback(id.to_string())).await?;
+    let callback = timeout(CM_CALLBACK_TIMEOUT, incoming.next())
+        .await?
+        .context("Callback pipe is closed")??;
+    let mut pid = 0;
+    unsafe { GetNamedPipeClientProcessId(HANDLE(callback.as_raw_handle()), &mut pid) }
+        .context("Failed to resolve callback process")?;
+    ensure_cm_process(pid)?;
+    Ok(ConnectionTmpl::new(callback))
+}
+
+/// Gegenstück zu `connect_cm` im Annahmefenster
+pub(super) async fn answer_cm(
+    mut request: Connection,
+) -> ResultType<ConnectionTmpl<ConnectionClient>> {
+    let Some(Data::CmCallback(id)) = request.next_timeout(CM_CALLBACK_TIMEOUT).await? else {
+        bail!("Expected a callback request");
+    };
+    // Nur die Kennung kommt von außen, nie ein Pfad
+    let path = cm_callback_path(&id.parse()?);
+    let client = timeout(CM_CALLBACK_TIMEOUT, open_when_free(&path)).await??;
+    Ok(ConnectionTmpl::new(client))
+}
+
+fn cm_callback_path(id: &uuid::Uuid) -> String {
+    format!(r"\\.\pipe\nf-cm-{id}")
+}
+
 /// Das Annahmefenster ist dasselbe Programm in derselben Windows-Sitzung. Der Dienst läuft als SYSTEM
-/// und startet es als angemeldeter Benutzer (`run_as_user`). Eigentümer und Rechte der Pipe wie in
-/// `ensure_server` passen deshalb nicht. Läuft der Server mit den Rechten des Benutzers, darf das
-/// Fenster nicht weniger Rechte haben als er.
-fn ensure_cm(client: &ConnectionClient) -> ResultType<()> {
-    let pipe = HANDLE(client.as_raw_handle());
-    let pid = server_process_id(pipe)?;
-    ensure_same_session(pipe)?;
+/// und startet es als angemeldeter Benutzer (`run_as_user`), `ensure_server` passt deshalb nicht.
+/// Läuft der Server mit den Rechten des Benutzers, darf das Fenster nicht weniger Rechte haben.
+fn ensure_cm_process(pid: u32) -> ResultType<()> {
+    if pid == 0 {
+        bail!("Connection manager process is unavailable");
+    }
+    let session = platform::get_session_id_of_process(pid);
+    if session.is_none() || session != platform::get_current_process_session_id() {
+        bail!("Connection manager belongs to a different session");
+    }
     super::ipc_auth::ensure_peer_executable_matches_current_by_pid_opt(Some(pid), "_cm")?;
     if !platform::is_root() && platform::is_elevated(None)? && !platform::is_elevated(Some(pid))? {
-        bail!("Connection manager is less privileged than the client");
-    }
-    Ok(())
-}
-
-fn server_process_id(pipe: HANDLE) -> ResultType<u32> {
-    let mut pid = 0;
-    unsafe { GetNamedPipeServerProcessId(pipe, &mut pid) }
-        .context("Failed to resolve IPC server process")?;
-    if pid == 0 {
-        bail!("IPC server process is unavailable");
-    }
-    Ok(pid)
-}
-
-fn ensure_same_session(pipe: HANDLE) -> ResultType<()> {
-    let mut session = 0;
-    unsafe { GetNamedPipeServerSessionId(pipe, &mut session) }
-        .context("Failed to resolve IPC server session")?;
-    if platform::get_current_process_session_id() != Some(session) {
-        bail!("IPC server belongs to a different session");
+        bail!("Connection manager is less privileged than the server");
     }
     Ok(())
 }
 
 fn ensure_server(client: &ConnectionClient, require_system: bool) -> ResultType<()> {
     let pipe = HANDLE(client.as_raw_handle());
-    let pid = server_process_id(pipe)?;
+    let mut pid = 0;
+    unsafe { GetNamedPipeServerProcessId(pipe, &mut pid) }
+        .context("Failed to resolve IPC server process")?;
+    if pid == 0 {
+        bail!("IPC server process is unavailable");
+    }
     if ensure_pipe_security(pipe, require_system)? {
         return Ok(());
     }
-    ensure_same_session(pipe)?;
+    let mut session = 0;
+    unsafe { GetNamedPipeServerSessionId(pipe, &mut session) }
+        .context("Failed to resolve IPC server session")?;
+    if platform::get_current_process_session_id() != Some(session) {
+        bail!("IPC server belongs to a different session");
+    }
     super::ipc_auth::ensure_peer_executable_matches_current_by_pid_opt(Some(pid), "")?;
     if platform::is_elevated(None)? && !platform::is_elevated(Some(pid))? {
         bail!("IPC server is less privileged than the client");

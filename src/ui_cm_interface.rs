@@ -156,7 +156,7 @@ pub struct Client {
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 struct IpcTaskRunner<T: InvokeUiCM> {
-    stream: Connection,
+    stream: ipc::ConnectionTmpl<parity_tokio_ipc::ConnectionClient>,
     cm: ConnectionManager<T>,
     tx: mpsc::UnboundedSender<Data>,
     rx: mpsc::UnboundedReceiver<Data>,
@@ -813,6 +813,13 @@ impl<T: InvokeUiCM> IpcTaskRunner<T> {
     }
 
     async fn ipc_task(stream: Connection, cm: ConnectionManager<T>) {
+        let stream = match ipc::answer_cm(stream).await {
+            Ok(stream) => stream,
+            Err(err) => {
+                log::warn!("Failed to answer the server: {}", err);
+                return;
+            }
+        };
         log::debug!("ipc task begin");
         let (tx, rx) = mpsc::unbounded_channel::<Data>();
         let mut task_runner = Self {

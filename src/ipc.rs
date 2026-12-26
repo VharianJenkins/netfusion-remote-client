@@ -440,6 +440,9 @@ pub enum Data {
     #[cfg(windows)]
     ControlledSessionCount(usize),
     CmErr(String),
+    /// Kennung der Pipe, über die das Annahmefenster zurückrufen soll (`connect_cm`)
+    #[cfg(windows)]
+    CmCallback(String),
     // CM-side file reading responses (Windows only)
     // These are sent from CM back to Connection when CM handles file reading
     /// Response to ReadFile: contains initial file list or error
@@ -1601,6 +1604,23 @@ impl std::fmt::Display for UntrustedCm {
 
 impl std::error::Error for UntrustedCm {}
 
+/// NetFusion Remote: Einziger Weg zum Annahmefenster. Unter Windows ist die Gegenstelle geprüft.
+pub async fn connect_cm(ms_timeout: u64) -> ResultType<Connection> {
+    #[cfg(windows)]
+    return ipc_windows::connect_cm(&Config::ipc_path("_cm"), ms_timeout).await;
+    #[cfg(not(windows))]
+    return connect(ms_timeout, "_cm").await;
+}
+
+/// Nimmt im Annahmefenster eine Verbindung des Servers an, Gegenstück zu `connect_cm`
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub async fn answer_cm(stream: Connection) -> ResultType<ConnectionTmpl<ConnClient>> {
+    #[cfg(windows)]
+    return ipc_windows::answer_cm(stream).await;
+    #[cfg(not(windows))]
+    return Ok(stream);
+}
+
 pub async fn connect(ms_timeout: u64, postfix: &str) -> ResultType<ConnectionTmpl<ConnClient>> {
     #[cfg(windows)]
     if is_windows_main_or_service_ipc(postfix) {
@@ -1614,9 +1634,7 @@ pub async fn connect(ms_timeout: u64, postfix: &str) -> ResultType<ConnectionTmp
     }
     #[cfg(windows)]
     if postfix == "_cm" {
-        let path = Config::ipc_path(postfix);
-        let client = timeout(ms_timeout, ipc_windows::connect_cm(&path)).await??;
-        return Ok(ConnectionTmpl::new(client));
+        bail!("The connection manager is only reachable through connect_cm");
     }
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     {
