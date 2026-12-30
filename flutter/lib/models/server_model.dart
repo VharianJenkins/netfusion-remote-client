@@ -536,7 +536,11 @@ class ServerModel with ChangeNotifier {
     switch (name) {
       case "media":
         // Eine verspätete Meldung darf eine beendete Freigabe nicht neu starten
-        if (_nfKunde && _nfBeendet && value) return;
+        if (_nfKunde && _nfBeendet && value) {
+          // Die Aufnahme selbst muss trotzdem enden
+          parent.target?.invokeMethod("stop_service");
+          return;
+        }
         _mediaOk = value;
         if (value && !_isStart) {
           startService();
@@ -721,7 +725,9 @@ class ServerModel with ChangeNotifier {
         title:
             Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
           Flexible(child: Text(translate(title))),
-          IconButton(onPressed: close, icon: const Icon(Icons.close))
+          // Der Kunde soll entscheiden: Eine offene Anfrage sperrt die Fernsteuerung
+          if (!_nfKunde)
+            IconButton(onPressed: close, icon: const Icon(Icons.close))
         ]),
         content: Column(
           mainAxisSize: MainAxisSize.min,

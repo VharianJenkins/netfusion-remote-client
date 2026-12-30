@@ -226,6 +226,8 @@ jobs:
     env:
       NF_ROLLE: ${{ matrix.rolle }}
       JAVA_HOME: /usr/lib/jvm/temurin-17-jdk-amd64
+      # Bau mit Cache: nur zum Testen, nicht an Kunden geben
+      ZUSATZ: ${{ !inputs.auslieferung && '-TESTBAU' || '' }}
       # SHA-256 des Zertifikats aus der veröffentlichten Kunden-App 0.2.0 (öffentlicher Wert)
       ZERTIFIKAT: 7a106ac6381d43940917607efe226d3cb6af9c9b01cc67bbcf54602746aab7e7
     steps:
@@ -250,7 +252,7 @@ jobs:
             -alias netfusion -keyalg RSA -keysize 2048 -validity 30 -dname "CN=NetFusion Emulator-Test"
           for art in handy emulator; do
             case "$art" in
-              handy) ziel="$art/$name-$APP_VERSION.apk"; ks="$RUNNER_TEMP/s.p12"; export KSPASS="$KENNWORT";;
+              handy) ziel="$art/$name-$APP_VERSION$ZUSATZ.apk"; ks="$RUNNER_TEMP/s.p12"; export KSPASS="$KENNWORT";;
               *) ziel="$art/$name-NUR-TEST-$APP_VERSION.apk"; ks="$RUNNER_TEMP/test.p12"; export KSPASS=nur-test;;
             esac
             "$BT/zipalign" -f -P 16 4 "roh/$art.apk" "$art.tmp"
@@ -319,6 +321,6 @@ jobs:
             ls -l "$ziel"
           done
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with: { name: "apk-${{ matrix.rolle }}", path: handy, retention-days: 1 }
+        with: { name: "apk-${{ matrix.rolle }}${{ env.ZUSATZ }}", path: handy, retention-days: 1 }
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with: { name: "emulator-${{ matrix.rolle }}", path: emulator, retention-days: 1 }

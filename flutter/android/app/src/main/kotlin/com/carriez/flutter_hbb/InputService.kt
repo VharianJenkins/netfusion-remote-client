@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.widget.EditText
 import android.view.accessibility.AccessibilityEvent
@@ -187,7 +188,7 @@ class InputService : AccessibilityService() {
             timer.purge()
             recentActionTask = object : TimerTask() {
                 override fun run() {
-                    performGlobalAction(GLOBAL_ACTION_RECENTS)
+                    if (nfVerlassenErlaubt()) performGlobalAction(GLOBAL_ACTION_RECENTS)
                     recentActionTask = null
                 }
             }
@@ -198,7 +199,7 @@ class InputService : AccessibilityService() {
         if (mask == WHEEL_BUTTON_UP) {
             if (recentActionTask != null) {
                 recentActionTask!!.cancel()
-                performGlobalAction(GLOBAL_ACTION_HOME)
+                if (nfVerlassenErlaubt()) performGlobalAction(GLOBAL_ACTION_HOME)
             }
             return
         }
@@ -769,10 +770,25 @@ class InputService : AccessibilityService() {
     private val nfKunde by lazy { getString(R.string.nf_rolle) != "techniker" }
 
     /// In der Kunden-App selbst entscheidet nur der Kunde, vor allem über neue Anfragen. Solange
-    /// sie auf dem Bildschirm oder eine Anfrage offen ist, wirken aus der Ferne nur Startseite und
-    /// App-Übersicht.
+    /// sie auf dem Bildschirm oder eine Anfrage offen ist, wirken aus der Ferne höchstens Startseite
+    /// und App-Übersicht (nfVerlassenErlaubt).
     private fun nfGesperrt() =
         nfKunde && (MainActivity.istSichtbar || MainService.offeneAnfragen.isNotEmpty())
+
+    private var nfZuletztVerlassen = 0L
+
+    /// Startseite und App-Übersicht: nicht bei offener Anfrage und in der Kunden-App nur alle paar
+    /// Sekunden. Sonst könnte der Techniker sie ständig wegschieben und das Beenden verhindern.
+    @Synchronized
+    private fun nfVerlassenErlaubt(): Boolean {
+        if (!nfKunde) return true
+        if (MainService.offeneAnfragen.isNotEmpty()) return false
+        if (!MainActivity.istSichtbar) return true
+        val jetzt = SystemClock.elapsedRealtime()
+        if (nfZuletztVerlassen != 0L && jetzt - nfZuletztVerlassen < 10_000) return false
+        nfZuletztVerlassen = jetzt
+        return true
+    }
 
     /// Einziger Weg für Gesten, auch für verzögerte aus dem Timer.
     @RequiresApi(Build.VERSION_CODES.N)

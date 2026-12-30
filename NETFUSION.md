@@ -89,11 +89,19 @@ der **AGPL-3.0**; der vollständige Quellcode aller Änderungen liegt in diesem 
     Solange diese App auf dem Bildschirm oder eine Anfrage offen ist, wirken Tippen, Wischen, Tastatur und
     Zurück des Technikers nicht (`nfGesperrt` in `InputService.kt`). So kann er nichts selbst annehmen.
     Nach dem Annehmen deshalb zuerst „Startseite“ drücken, danach lässt sich das Gerät normal bedienen.
+    Solange ein Techniker verbunden ist, lehnt sie Anfragen anderer Nummern sofort ab
+    (`netfusion_refuses_request` in `src/common.rs`).
   - `techniker` (`eu.netfusion.remote.techniker`): Geräteliste, Verbinden, Sitzungsprotokoll. Gibt
     selbst nichts frei. Token und Geräte-Schlüssel liegen verschlüsselt im Android Keystore und
     werden erst nach der Bildschirmsperre lesbar.
 
 ## Android-Build
+
+An Kunden geht nur ein Lauf mit gesetztem Haken „auslieferung“: Er baut ohne Cache. Alle anderen Läufe tragen
+`-TESTBAU` im Namen. Die Apps `NUR-TEST` sind für den Emulator und mit einem Wegwerfschlüssel signiert.
+
+Vor Android 12 verwirft die Kunden-App Tipper, solange eine andere App darüber liegt (Blaulichtfilter, schwebende
+Fenster), und sagt das dem Kunden.
 
 *Actions → NetFusion Remote – Android → Run workflow*. Er startet nur von Hand, weil jeder Lauf mit dem echten
 Schlüssel signiert. Vom Branch `android` nicht bauen, er enthält den alten Code und Workflow.

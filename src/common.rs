@@ -1286,6 +1286,16 @@ pub fn is_netfusion_android_customer() -> bool {
     get_builtin_option(NF_NO_API) == "Y"
 }
 
+/// Kunden-App: Solange ein Techniker verbunden ist, werden Anfragen anderer Nummern gleich abgelehnt.
+/// Sonst könnten Fremde die laufende Hilfe stören, eine offene Anfrage sperrt die Fernsteuerung.
+/// `connected`: Nummern der angenommenen, noch verbundenen Gegenstellen
+pub fn netfusion_refuses_request<'a>(
+    mut connected: impl Iterator<Item = &'a str>,
+    peer_id: &str,
+) -> bool {
+    is_netfusion_android_customer() && connected.any(|id| id != peer_id)
+}
+
 /// Kunden-App auf Android ohne laufende Freigabe: Keine Verbindung darf zustande kommen oder
 /// bestehen bleiben, auch keine reine Dateiverbindung.
 pub fn netfusion_sharing_stopped() -> bool {
@@ -2738,10 +2748,10 @@ pub(crate) fn apply_netfusion_android_role(technician: bool) {
     builtin.insert("hide-security-settings".to_owned(), "Y".to_owned());
     builtin.insert(NF_NO_API.to_owned(), "Y".to_owned());
     drop(builtin);
-    config::OVERWRITE_LOCAL_SETTINGS
-        .write()
-        .unwrap()
-        .insert("disable-floating-window".to_owned(), "Y".to_owned());
+    let mut local = config::OVERWRITE_LOCAL_SETTINGS.write().unwrap();
+    local.insert("disable-floating-window".to_owned(), "Y".to_owned());
+    // Alle eigenen Texte der Kunden-App sind deutsch, die übrigen sollen dazu passen
+    local.insert("lang".to_owned(), "de".to_owned());
 }
 
 /// Die Vorgaben kommen nur aus dem Programm. RustDesk liest an dieser Stelle zusätzlich ein mit
@@ -3929,7 +3939,12 @@ pub(crate) mod netfusion_tests {
         // Andere Rollen betrifft das Ende der Freigabe nicht
         Config::set_option("stop-service".to_owned(), "Y".to_owned());
         assert!(!netfusion_sharing_stopped());
+        assert!(!netfusion_refuses_request(["1"].into_iter(), "2"));
         apply_netfusion_android_role(false);
+        // Derselbe Techniker darf zusätzlich Dateien übertragen, andere werden abgelehnt
+        assert!(!netfusion_refuses_request([].into_iter(), "2"));
+        assert!(!netfusion_refuses_request(["2"].into_iter(), "2"));
+        assert!(netfusion_refuses_request(["1"].into_iter(), "2"));
         assert!(netfusion_sharing_stopped());
         Config::set_option("stop-service".to_owned(), "".to_owned());
         assert!(!netfusion_sharing_stopped());
@@ -3948,6 +3963,12 @@ pub(crate) mod netfusion_tests {
             Config::set_option(key.to_owned(), "Y".to_owned());
             assert_eq!(Config::get_option(key), "N", "{key}");
         }
+        // Die Kunden-App ist immer deutsch, auch auf anders eingestellten Geräten
+        LocalConfig::set_option("lang".to_owned(), "en".to_owned());
+        assert_eq!(
+            crate::lang::translate_locale("Dismiss".to_owned(), "en-US"),
+            "Ablehnen"
+        );
     }
 
     #[tokio::test]

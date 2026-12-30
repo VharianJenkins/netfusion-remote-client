@@ -3104,7 +3104,12 @@ pub mod server_side {
             // Erreichbar erst, wenn der Kunde die Aufnahme bestätigt hat (main_start_service)
             config::Config::set_option("stop-service".into(), "Y".into());
         }
-        std::thread::spawn(move || start_server(true));
+        // Android kann den Dienst im selben Prozess neu anlegen. Ein zweiter Server würde
+        // Verbindungsnummern doppelt vergeben.
+        static SERVER: std::sync::Once = std::sync::Once::new();
+        SERVER.call_once(|| {
+            std::thread::spawn(move || start_server(true));
+        });
     }
 
     #[no_mangle]

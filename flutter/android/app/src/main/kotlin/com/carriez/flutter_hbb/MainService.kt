@@ -143,6 +143,9 @@ class MainService : Service() {
                     e.printStackTrace()
                 }
             }
+            "remove_connection" -> {
+                arg1.toIntOrNull()?.let { cancelNotification(it) }
+            }
             "update_voice_call_state" -> {
                 try {
                     val jsonObject = JSONObject(arg1)
@@ -587,6 +590,7 @@ class MainService : Service() {
         _isReady = true
         if (nfKunde) {
             nfBildschirmAn.acquire(2 * 60 * 60 * 1000L)
+            setTextNotification(null, null)
         }
         checkMediaPermission()
         if (restartCapture) {
@@ -1032,8 +1036,9 @@ class MainService : Service() {
 
     /// Die Kunden-App spricht unabhängig von der Gerätesprache deutsch
     private fun nfDienstText() =
-        if (nfKunde) "Freigabe läuft. Tippen Sie hier, um sie zu beenden."
-        else translate(DEFAULT_NOTIFY_TEXT)
+        if (!nfKunde) translate(DEFAULT_NOTIFY_TEXT)
+        else if (isReady) "Freigabe läuft. Tippen Sie hier, um sie zu beenden."
+        else "Freigabe wird vorbereitet."
 
     private fun loginRequestNotification(
         clientID: Int,

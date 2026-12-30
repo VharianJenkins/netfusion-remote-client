@@ -237,6 +237,21 @@ impl<T: InvokeUiCM> ConnectionManager<T> {
         from_switch: bool,
         #[cfg(not(any(target_os = "ios")))] tx: mpsc::UnboundedSender<Data>,
     ) {
+        #[cfg(not(any(target_os = "ios")))]
+        if !authorized
+            && crate::common::netfusion_refuses_request(
+                CLIENTS
+                    .read()
+                    .unwrap()
+                    .values()
+                    .filter(|c| c.authorized && !c.disconnected)
+                    .map(|c| c.peer_id.as_str()),
+                &peer_id,
+            )
+        {
+            tx.send(Data::Close).ok();
+            return;
+        }
         let client = Client {
             id,
             authorized,

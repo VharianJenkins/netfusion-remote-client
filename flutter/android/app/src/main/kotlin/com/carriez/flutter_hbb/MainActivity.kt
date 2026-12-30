@@ -10,6 +10,8 @@ package com.carriez.flutter_hbb
 import ffi.FFI
 
 import android.app.Activity
+import android.view.MotionEvent
+import android.app.AlertDialog
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -269,8 +271,7 @@ class MainActivity : FlutterActivity() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 window.setHideOverlayWindows(true)
             } else {
-                // Ältere Versionen können nur Tipper verwerfen, über denen ein fremdes Fenster liegt
-                window.decorView.filterTouchesWhenObscured = true
+                nfPrueftUeberdeckung = true
             }
         }
         if (_rdClipboardManager == null) {
@@ -279,7 +280,32 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private var nfPrueftUeberdeckung = false
+    private var nfHinweis: AlertDialog? = null
+
+    /// Vor Android 12 lassen sich fremde Fenster nicht ausblenden. Tipper verwerfen, solange eines
+    /// über der App liegt, und dem Kunden sagen, warum nichts passiert.
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        val verdeckt = MotionEvent.FLAG_WINDOW_IS_OBSCURED or
+            (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+                MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED else 0)
+        if (!nfPrueftUeberdeckung || event.flags and verdeckt == 0) {
+            return super.dispatchTouchEvent(event)
+        }
+        if (event.actionMasked == MotionEvent.ACTION_DOWN && nfHinweis?.isShowing != true) {
+            nfHinweis = AlertDialog.Builder(this)
+                .setTitle("Eine andere App liegt darüber")
+                .setMessage("Zu Ihrer Sicherheit reagiert NetFusion Remote gerade nicht. Schalten Sie " +
+                    "Blaulichtfilter, schwebende Fenster oder Chat-Blasen aus und tippen Sie noch " +
+                    "einmal. Sie können die Freigabe jederzeit beenden, indem Sie das Gerät sperren.")
+                .setPositiveButton("Verstanden", null)
+                .show()
+        }
+        return true
+    }
+
     override fun onDestroy() {
+        nfHinweis?.dismiss()
         documentPicker.close()
         Log.e(logTag, "onDestroy")
         // Eine schnell neu geöffnete App hat schon ihren eigenen Kanal
@@ -327,6 +353,11 @@ class MainActivity : FlutterActivity() {
                         bindService(it, serviceConnection, Context.BIND_AUTO_CREATE)
                     }
                     if (MainService.isReady) {
+                        // Die Oberfläche kennt den Stand vielleicht noch nicht
+                        flutterMethodChannel.invokeMethod(
+                            "on_state_changed",
+                            mapOf("name" to "media", "value" to "true")
+                        )
                         result.success(false)
                         return@setMethodCallHandler
                     }
