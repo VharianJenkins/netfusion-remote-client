@@ -48,6 +48,30 @@ class _Binding extends Fake implements RustdeskImpl {
   Future<String> mainGetMyId({dynamic hint}) async => '123456789';
 
   @override
+  bool isDisableAb({dynamic hint}) => false;
+
+  @override
+  bool isDisableAccount({dynamic hint}) => false;
+
+  @override
+  bool isDisableGroupPanel({dynamic hint}) => false;
+
+  @override
+  bool isCustomClient({dynamic hint}) => false;
+
+  @override
+  bool mainIsInstalled({dynamic hint}) => true;
+
+  @override
+  Future<bool> optionSynced({dynamic hint}) async => true;
+
+  @override
+  Future<String> mainGetTemporaryPassword({dynamic hint}) async => '';
+
+  @override
+  Future<String> mainGetCommon({required String key, dynamic hint}) async => '';
+
+  @override
   bool cmCanElevate({dynamic hint}) => true;
 
   @override
