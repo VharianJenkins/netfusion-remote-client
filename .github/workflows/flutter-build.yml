@@ -364,7 +364,18 @@ jobs:
 
       - name: Hinweise und Tastenkürzel testen
         working-directory: flutter
-        run: flutter test --no-pub --reporter expanded --timeout 60s test/netfusion_zugang_test.dart test/netfusion_installation_test.dart test/netfusion_kennwort_test.dart test/netfusion_startseite_test.dart test/shortcut_model_test.dart
+        run: flutter test --no-pub --reporter expanded --timeout 60s test/netfusion_zugang_test.dart test/netfusion_installation_test.dart test/netfusion_kennwort_test.dart test/netfusion_startseite_test.dart test/netfusion_ausweis_test.dart test/shortcut_model_test.dart
+        env:
+          NF_FOTOS: ${{ github.workspace }}/fotos
+
+      - name: Bilder des Kundenfensters ablegen
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: kundenfenster
+          path: fotos
+          if-no-files-found: ignore
+          retention-days: 3
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9 # v1

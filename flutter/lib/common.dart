@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_hbb/netfusion/nf_ausweis.dart';
 import 'package:flutter_hbb/common/formatter/id_formatter.dart';
 import 'package:flutter_hbb/desktop/widgets/refresh_wrapper.dart';
 import 'package:flutter_hbb/desktop/widgets/tabbar_widget.dart';
@@ -2247,6 +2248,7 @@ bool handleUriLink({List<String>? cmdArgs, Uri? uri, String? uriString}) {
   String? password;
   String? switchUuid;
   bool? forceRelay;
+  String? ausweis;
   var loginMethod = '';
   for (int i = 0; i < args.length; i++) {
     switch (args[i]) {
@@ -2294,6 +2296,10 @@ bool handleUriLink({List<String>? cmdArgs, Uri? uri, String? uriString}) {
       case '--request-approval':
         loginMethod = 'request-approval';
         break;
+      case '--nf-ausweis':
+        ausweis = args[i + 1];
+        i++;
+        break;
       case '--switch_uuid':
         switchUuid = args[i + 1];
         i++;
@@ -2309,6 +2315,11 @@ bool handleUriLink({List<String>? cmdArgs, Uri? uri, String? uriString}) {
     password = null;
   }
   if (type != null && id != null) {
+    // Der Sitzungsprozess liest den Ausweis beim Anmelden aus den Einstellungen des Geräts
+    if (nfAusweisGueltig(ausweis)) {
+      bind.mainSetPeerOptionSync(
+          id: id, key: kNfAusweisOption, value: ausweis!);
+    }
     switch (type) {
       case UriLinkType.remoteDesktop:
         Future.delayed(Duration.zero, () {
@@ -2498,6 +2509,8 @@ List<String>? urlLinkToCmdArgs(Uri uri) {
     String? password = param["password"];
     if (password != null) args.addAll(['--password', password]);
     if (requestApproval) args.add('--request-approval');
+    final ausweis = param[kNfAusweisOption];
+    if (nfAusweisGueltig(ausweis)) args.addAll(['--nf-ausweis', ausweis!]);
     String? switch_uuid = param["switch_uuid"];
     if (switch_uuid != null) args.addAll(['--switch_uuid', switch_uuid]);
     if (param["relay"] != null) args.add("--relay");

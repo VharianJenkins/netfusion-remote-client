@@ -12,6 +12,7 @@ import 'package:flutter_hbb/models/state_model.dart';
 import 'package:qr_code_scanner/qr_code_scanner.dart';
 
 import 'nf_api.dart';
+import 'nf_ausweis.dart';
 
 class NfTechnikerPage extends StatefulWidget implements PageShape {
   NfTechnikerPage({Key? key}) : super(key: key);
@@ -188,6 +189,16 @@ class _NfTechnikerPageState extends State<NfTechnikerPage>
     final schluessel = _Sitzung.schluessel[id];
     // Ohne Schlüssel bestätigt der Kunde die Verbindung an seinem Bildschirm.
     final methode = schluessel == null ? 'request-approval' : '';
+    // Ohne Ausweis sieht der Kunde die neutrale Anzeige. Daran scheitert keine Fernwartung.
+    try {
+      final r = await NfApi.ruf('POST', '/v1/admin/badges',
+          token: _Sitzung.token, body: {'device_id': id});
+      if (nfAusweisGueltig(r['token'])) {
+        bind.mainSetPeerOptionSync(
+            id: id, key: kNfAusweisOption, value: r['token']);
+      }
+    } catch (_) {}
+    if (!mounted) return;
     final beginn = DateTime.now();
     _inSitzung = true;
     stateGlobal.isInMainPage = false;

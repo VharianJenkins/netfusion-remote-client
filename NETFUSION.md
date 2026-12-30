@@ -90,6 +90,10 @@ der **AGPL-3.0**; der vollständige Quellcode aller Änderungen liegt in diesem 
     selbst nichts frei. Token und Geräte-Schlüssel liegen verschlüsselt im Android Keystore und
     werden erst nach der Bildschirmsperre lesbar.
 
+- Verbindungsfenster mit Foto, Logo und Firmendaten des Technikers (`nf_ausweis.dart`). Die Konsole
+  übergibt mit `--nf-ausweis` einen Ausweis, der nur für dieses eine Gerät gilt; der Client des
+  Kunden löst ihn beim eigenen Server ein. Bilder oder Adressen der Gegenseite zeigt er nie an.
+
 ## Android-Build
 
 *Actions → NetFusion Remote – Android → Run workflow*. Der Workflow startet auch bei jedem Push auf den Branch

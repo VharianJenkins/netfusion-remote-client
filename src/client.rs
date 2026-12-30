@@ -3787,7 +3787,12 @@ impl LoginConfigHandler {
         } else {
             (my_id, self.id.clone())
         };
-        let mut avatar = get_builtin_option(keys::OPTION_AVATAR);
+        // Ausweis aus der Techniker-Konsole. Der Client des Kunden löst ihn beim eigenen Server ein,
+        // siehe flutter/lib/netfusion/nf_ausweis.dart.
+        let mut avatar = netfusion_badge(&self.get_option("nf-ausweis"));
+        if avatar.is_empty() {
+            avatar = get_builtin_option(keys::OPTION_AVATAR);
+        }
         if avatar.is_empty() {
             avatar = serde_json::from_str::<serde_json::Value>(&LocalConfig::get_option(
                 "user_info",
@@ -5968,5 +5973,43 @@ mod kx_tests {
         let (seen, decrypted) = handshake(KX_VERSION_LATEST, Some(0)).await;
         assert_eq!(seen.picked, 1);
         assert!(!seen.decrypted && !decrypted);
+    }
+}
+
+/// Wert für `LoginRequest.avatar`, leer ohne gültigen Ausweis.
+fn netfusion_badge(token: &str) -> String {
+    let valid = token.len() == 43
+        && token
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    if valid {
+        format!("nf-ausweis:{token}")
+    } else {
+        String::new()
+    }
+}
+
+#[cfg(test)]
+mod netfusion_badge_tests {
+    use super::*;
+
+    #[test]
+    fn only_a_well_formed_badge_is_sent() {
+        let token = "aB3_-".repeat(9)[..43].to_owned();
+        assert_eq!(netfusion_badge(&token), format!("nf-ausweis:{token}"));
+        for bad in ["", "abc", "https://example.com/bild.png", &"ä".repeat(43)] {
+            assert_eq!(netfusion_badge(bad), "", "{bad}");
+        }
+    }
+
+    #[test]
+    fn login_request_carries_the_badge() {
+        let token = "x".repeat(43);
+        let mut lc = LoginConfigHandler::default();
+        lc.config
+            .options
+            .insert("nf-ausweis".to_owned(), token.clone());
+        let msg = lc.create_login_msg(String::new(), String::new(), Vec::new());
+        assert_eq!(msg.login_request().avatar, format!("nf-ausweis:{token}"));
     }
 }

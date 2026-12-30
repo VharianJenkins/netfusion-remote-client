@@ -809,6 +809,12 @@ fn core_main_invoke_new_connection(mut args: std::env::Args) -> Option<Vec<Strin
             "--request-approval" => {
                 param_array.push("request-approval=true".to_owned());
             }
+            // Ausweis des Technikers für das Fenster des Kunden, siehe nf_ausweis.dart
+            "--nf-ausweis" => {
+                if let Some(token) = args.next() {
+                    param_array.push(format!("nf-ausweis={token}"));
+                }
+            }
             // inner
             "--switch_uuid" => {
                 if let Some(switch_uuid) = args.next() {

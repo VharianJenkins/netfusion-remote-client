@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_home_page.dart';
 import 'package:flutter_hbb/mobile/widgets/dialog.dart';
 import 'package:flutter_hbb/models/chat_model.dart';
+import 'package:flutter_hbb/netfusion/nf_ausweis.dart';
 import 'package:get/get.dart';
 import 'package:provider/provider.dart';
 
@@ -902,23 +903,31 @@ class ClientInfo extends StatelessWidget {
   ClientInfo(this.client);
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => NfMitProfil(
+      avatar: client.avatar,
+      eigeneId: bind.mainGetMyId,
+      builder: (_, profil) => _inhalt(profil));
+
+  Widget _inhalt(NfProfil? profil) {
+    final name = profil?.name ?? client.name;
     return Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: Column(children: [
           Row(
             children: [
-              Expanded(
-                  flex: -1,
-                  child: Padding(
-                      padding: const EdgeInsets.only(right: 12),
-                      child: _buildAvatar(context))),
+              Padding(
+                  padding: const EdgeInsets.only(right: 12),
+                  child: NfFoto(
+                      profil: profil,
+                      name: name,
+                      groesse: profil == null ? 40 : 64)),
               Expanded(
                   child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                    Text(client.name, style: const TextStyle(fontSize: 18)),
-                    const SizedBox(width: 8),
+                    Text(name, style: const TextStyle(fontSize: 18)),
+                    if (profil != null && profil.rolle.isNotEmpty)
+                      Text(profil.rolle, style: const TextStyle(fontSize: 13)),
                     Text(client.peerId, style: const TextStyle(fontSize: 10)),
                     if (client.portForward.isNotEmpty)
                       Text(
@@ -927,21 +936,11 @@ class ClientInfo extends StatelessWidget {
                   ]))
             ],
           ),
+          if (profil != null)
+            Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: NfFirma(profil: profil)),
         ]));
-  }
-
-  Widget _buildAvatar(BuildContext context) {
-    final fallback = CircleAvatar(
-      backgroundColor: str2color(client.name,
-          Theme.of(context).brightness == Brightness.light ? 255 : 150),
-      child: Text(client.name.isNotEmpty ? client.name[0] : '?'),
-    );
-    return buildAvatarWidget(
-          avatar: client.avatar,
-          size: 40,
-          fallback: fallback,
-        ) ??
-        fallback;
   }
 }
 
