@@ -52,13 +52,13 @@ class MainActivity : FlutterActivity() {
         /// Die Oberfläche läuft und kann eine Sitzung beenden
         @Volatile
         var oberflaecheAktiv = false
+            private set
 
         /// Gesetzt, solange eine Oberfläche der App auf dem Bildschirm ist.
         @Volatile
         private var sichtbareMarke: Any? = null
         val istSichtbar: Boolean
             get() = sichtbareMarke != null
-            private set
         private var _rdClipboardManager: RdClipboardManager? = null
         val rdClipboardManager: RdClipboardManager?
             get() = _rdClipboardManager;
