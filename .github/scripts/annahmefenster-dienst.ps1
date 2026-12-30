@@ -19,8 +19,8 @@ New-LocalUser $standardkonto -Password (ConvertTo-SecureString $kennwort -AsPlai
 foreach ($gruppe in 'S-1-5-32-545', 'S-1-5-32-559') {
     Add-LocalGroupMember -SID $gruppe -Member $standardkonto -ErrorAction SilentlyContinue
 }
-icacls $ordner /grant "${standardkonto}:(OI)(CI)M" | Out-Null
-icacls $Programm /grant "${standardkonto}:RX" | Out-Null
+icacls $ordner /grant "${standardkonto}:(OI)(CI)M" "${env:USERNAME}:(OI)(CI)M" | Out-Null
+icacls $Programm /grant "${standardkonto}:RX" "${env:USERNAME}:RX" | Out-Null
 
 function New-Befehl($name, $exe, $test, $variable, $pipe) {
     $datei = Join-Path $ordner "$name.cmd"
@@ -36,6 +36,11 @@ function New-Befehl($name, $exe, $test, $variable, $pipe) {
 function Start-Als($wer, $name, $datei) {
     if ($wer -eq 'Runner') {
         Start-Process cmd.exe -ArgumentList '/c', "`"$datei`"" -WindowStyle Hidden
+        return
+    }
+    if ($wer -eq 'Eingeschränkt') {
+        # Dasselbe Konto in derselben Windows-Sitzung, aber ohne Administratorrechte
+        runas.exe /trustlevel:0x20000 "cmd.exe /c $datei" | Out-Null
         return
     }
     $aktion = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c `"$datei`""
@@ -79,6 +84,7 @@ $faelle = @(
     @{ Name = 'portabel-anderes';         Server = 'Benutzer';      Fenster = 'Benutzer'; Exe = $kopie;    Soll = 'abgelehnt' }
     @{ Name = 'portabel-standardkonto';   Server = 'Standard';      Fenster = 'Standard'; Exe = $Programm; Soll = 'angenommen' }
     @{ Name = 'portabel-rechte';          Server = 'Administrator'; Fenster = 'Standard'; Exe = $Programm; Soll = 'abgelehnt' }
+    @{ Name = 'portabel-weniger-rechte';  Server = 'Runner';        Fenster = 'Eingeschränkt'; Exe = $Programm; Soll = 'abgelehnt' }
     @{ Name = 'dienst-benutzerwechsel';   Server = 'SYSTEM';        Fenster = 'Standard'; Exe = $Programm; Soll = 'angenommen'; Fremd = $true }
 )
 # Woran die Rechte und Sitzungen der Prozesse zu erkennen sind
@@ -87,7 +93,8 @@ $merkmal = @{
     Benutzer      = 'SYSTEM false'
     Administrator = 'SYSTEM false, erhoeht Some\(true\)'
     Standard      = 'SYSTEM false, erhoeht Some\(false\)'
-    Runner        = 'SYSTEM false'
+    Eingeschränkt = 'SYSTEM false, erhoeht Some\(false\)'
+    Runner        = 'SYSTEM false, erhoeht Some\(true\)'
 }
 function Get-Sitzung($zeile) { [regex]::Match($zeile, 'Sitzung (\w+\(\d+\))').Groups[1].Value }
 
