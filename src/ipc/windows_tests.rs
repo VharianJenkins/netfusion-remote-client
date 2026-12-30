@@ -135,3 +135,14 @@ async fn windows_ipc_allows_client_communication() {
     .await
     .expect("Windows IPC client communication test timed out");
 }
+
+// NetFusion Remote: Auf der Rückruf-Pipe darf sich nur das Konto des Annahmefensters verbinden.
+#[tokio::test]
+async fn rueckruf_nur_fuer_das_konto_des_annahmefensters() {
+    let sid = crate::platform::windows::current_process_user_sid_string().unwrap();
+    let path = parity_tokio_ipc::dummy_endpoint();
+    let _listener = super::cm_callback_listener(&path, &sid, true).unwrap();
+    let error = as_untrusted_client(|| super::open_pipe(&path)).err().unwrap();
+    assert_eq!(error.raw_os_error(), Some(ERROR_ACCESS_DENIED.0 as i32));
+    assert!(super::open_pipe(&path).is_ok());
+}

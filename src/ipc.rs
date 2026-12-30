@@ -1604,12 +1604,35 @@ impl std::fmt::Display for UntrustedCm {
 
 impl std::error::Error for UntrustedCm {}
 
+impl UntrustedCm {
+    /// Schließgrund für den Techniker. Seine Version verbindet sich bei „not allowed“ nicht von selbst neu
+    /// (`check_if_retry`), auch eine ältere. Sie zeigt den Text unverändert an.
+    pub const CLOSE_REASON: &'static str = "Auf dem Gerät ist noch ein anderes NetFusion-Fenster offen. \
+        Bitte schließen und neu verbinden. (Connection not allowed)";
+}
+
+/// Der Name einer Pipe gilt unter Windows für den ganzen PC. Jede Windows-Sitzung hat ihr eigenes
+/// Annahmefenster, deshalb steht ihre Nummer im Namen. Der Server startet das Fenster immer in seiner
+/// eigenen Sitzung, auch bei RDP und wenn er schon vor der Anmeldung läuft.
+pub fn cm_postfix() -> String {
+    #[cfg(windows)]
+    {
+        // Ohne Sitzungsnummer lehnt `connect_cm` jede Gegenstelle ab
+        let session = crate::platform::windows::get_current_process_session_id();
+        format!("_cm{}", session.unwrap_or(u32::MAX))
+    }
+    #[cfg(not(windows))]
+    {
+        "_cm".to_owned()
+    }
+}
+
 /// NetFusion Remote: Einziger Weg zum Annahmefenster. Unter Windows ist die Gegenstelle geprüft.
 pub async fn connect_cm(ms_timeout: u64) -> ResultType<Connection> {
     #[cfg(windows)]
-    return ipc_windows::connect_cm(&Config::ipc_path("_cm"), ms_timeout).await;
+    return ipc_windows::connect_cm(&Config::ipc_path(&cm_postfix()), ms_timeout).await;
     #[cfg(not(windows))]
-    return connect(ms_timeout, "_cm").await;
+    return connect(ms_timeout, &cm_postfix()).await;
 }
 
 /// Nimmt im Annahmefenster eine Verbindung des Servers an, Gegenstück zu `connect_cm`
@@ -1633,7 +1656,7 @@ pub async fn connect(ms_timeout: u64, postfix: &str) -> ResultType<ConnectionTmp
         ));
     }
     #[cfg(windows)]
-    if postfix == "_cm" {
+    if postfix.starts_with("_cm") {
         bail!("The connection manager is only reachable through connect_cm");
     }
     #[cfg(any(target_os = "linux", target_os = "macos"))]

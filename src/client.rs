@@ -5267,6 +5267,15 @@ mod retry_tests {
             false,
         ));
     }
+
+    // Sonst verbindet sich der Techniker immer wieder neu, solange das andere Fenster offen ist
+    #[test]
+    fn anderes_annahmefenster_loest_keine_wiederholung_aus() {
+        let reason = crate::ipc::UntrustedCm::CLOSE_REASON;
+        for relay in [false, true] {
+            assert!(!check_if_retry("error", "Connection Error", reason, relay));
+        }
+    }
 }
 
 pub async fn hc_connection(

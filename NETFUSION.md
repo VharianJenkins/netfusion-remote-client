@@ -49,10 +49,16 @@ der **AGPL-3.0**; der vollständige Quellcode aller Änderungen liegt in diesem 
   - Die frühere Nachfrage ist aus Oberfläche und Programm entfernt.
 - Der Server spricht nur mit dem eigenen Annahmefenster (`connect_cm` in `src/ipc/windows.rs`, nur Windows).
   Das Fenster ruft dafür über eine eigene Pipe zurück (`answer_cm`). Vor dem ersten Datensatz prüft der Server
-  auf dieser Verbindung Prozess, Windows-Sitzung und Programmpfad. Passt etwas nicht oder lässt es sich nicht
-  prüfen, endet die Verbindung.
-  - Laufen die installierte und die portable Version gleichzeitig, passt der Programmpfad nicht zusammen. Bis
-    das andere Annahmefenster geschlossen ist, werden neue Verbindungen dann beendet.
+  Prozess, Windows-Sitzung und Programmpfad. Auch das Fenster prüft, mit wem es spricht.
+  - Passt etwas nicht, lehnt der Server die Gegenstelle sofort ab. Antwortet sie nicht, versucht er es dreimal.
+    Beim Aufbau einer Sitzung (`start_ipc`) endet dann die Verbindung, und der Techniker sieht den Grund.
+    Privatmodus und Zwischenablage nutzen das Fenster in dem Fall nicht, die Sitzung läuft weiter.
+  - Jede Windows-Sitzung hat ihr eigenes Annahmefenster (`cm_postfix` in `src/ipc.rs`). Nach einem
+    Benutzerwechsel stört das Fenster des anderen Benutzers nicht.
+  - Laufen die installierte und die portable Version in derselben Windows-Sitzung, passt der Programmpfad
+    nicht zusammen. Bis das andere Annahmefenster geschlossen ist, werden neue Verbindungen dann beendet.
+  - Ein Annahmefenster hält jede Verbindungsnummer nur einmal, solange die Verbindung läuft.
+  - Offen: Weitere interne Pipes und der Vergleich der Programmdatei sind noch zu prüfen.
 - Portweiterleitung, auch für RDP, nur mit Mux (`src/port_forward.rs`, `src/port_forward_mux.rs`): Alle Zugriffe
   einer Weiterleitung laufen über einen gemeinsamen, verschlüsselten Tunnel. Der Schalter dafür entfällt
   (`require_port_forward_mux` in `src/common.rs`). Nutzt eine Seite kein Mux, sagt eine Meldung, wo NetFusion
@@ -182,7 +188,7 @@ Einmal im Monat und nach jeder Version von RustDesk. Zuletzt geprüft am 21.12.2
      `handle_request_relay` in `src/rendezvous_mediator.rs`, `refuse_unencrypted` in `src/client.rs`)
    - keine Verbindung zu einer IP-Adresse oder über einen anderen Server: `refuse_foreign_address` steht in
      `src/client/io_loop.rs` und am Anfang von `listen` in `src/port_forward.rs`
-   - Gegenstelle des Annahmefensters prüfen: nur `connect_cm` in `src/ipc.rs` führt zu `_cm`,
+   - Gegenstelle des Annahmefensters prüfen: nur `connect_cm` in `src/ipc.rs` führt zum Fenster,
      `start_ipc` in `src/server/connection.rs` beendet sonst die Verbindung (`UntrustedCm`)
    - Portweiterleitung nur mit Mux (`connect_port_forward_if_needed` in `src/server/connection.rs`,
      `login_mux` in `src/port_forward.rs`)
@@ -213,8 +219,7 @@ Vor dem Merge müssen auf dem Branch grün sein:
   `abgeschaltetes_hat_kein_tastenkuerzel` in `ci.yml`, `shortcut_model_test.dart` in `netfusion-testbau.yml`
 - Bildschirmfotos: `bildschirmfotos_werden_beantwortet` in `ci.yml` und `techniker_bittet_um_bildschirmfoto`
   in `netfusion-testbau.yml`
-- Annahmefenster: `annahmefenster_gegenstelle_wird_geprueft`, `annahmefenster_jede_instanz_wird_geprueft`,
-  `nur_das_eigene_annahmefenster_nimmt_an` und `.github/scripts/annahmefenster-dienst.ps1` in
+- Annahmefenster: alle Tests mit `annahmefenster` im Namen, `belegte_verbindungsnummer_wird_abgelehnt` und `.github/scripts/annahmefenster-dienst.ps1` in
   `netfusion-testbau.yml`
 - `netfusion-testbau.yml`: Tests und Bau unter Windows, darunter `bilder_der_zwischenablage_werden_geprueft`
   und `netfusion_startseite_test.dart` (Hinweistexte in der schmalen Spalte). Nur dort laufen auch
