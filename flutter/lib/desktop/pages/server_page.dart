@@ -1137,10 +1137,15 @@ class _CmControlPanel extends StatelessWidget {
     assert(!(onClick == null && onTapDown == null));
     Widget textWidget;
     if (icon != null) {
-      textWidget = Text(
-        translate(text),
-        style: TextStyle(color: textColor),
-        textAlign: TextAlign.center,
+      // Lange Aufschriften bei großer Schrift kürzen statt überlaufen lassen
+      textWidget = Flexible(
+        child: Text(
+          translate(text),
+          style: TextStyle(color: textColor),
+          textAlign: TextAlign.center,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
       );
     } else {
       textWidget = Expanded(

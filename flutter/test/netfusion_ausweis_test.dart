@@ -1,5 +1,6 @@
 // NetFusion Remote: Foto, Logo und Firmendaten im Verbindungsfenster gibt es nur mit gültigem Ausweis.
 // Mit NF_FOTOS=<Ordner> entstehen Bilder des Fensters.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -31,18 +32,17 @@ class _Binding extends Fake implements RustdeskImpl {
   @override
   String translate(
           {required String name, required String locale, dynamic hint}) =>
-      {
+      const {
         'Permissions': 'Berechtigungen',
         'Connected': 'Verbunden',
         'Disconnect': 'Verbindung trennen',
         'Accept': 'Akzeptieren',
         'Cancel': 'Abbrechen',
         'Accept and Elevate': 'Akzeptieren und Rechte erhöhen',
-        'Request access to your device': _deutsch(name),
-        'nf_unverified': _deutsch(name),
-        'nf_unverified_tip': _deutsch(name),
       }[name] ??
-      name;
+      (name.startsWith('nf_') || name == 'Request access to your device'
+          ? _deutsch(name)
+          : name);
 
   @override
   Future<String> mainGetMyId({dynamic hint}) async => '123456789';
@@ -139,11 +139,19 @@ void main() {
     await initGlobalFFI();
     profil['photo'] = await _png(320, 320, const Color(0xFFCC9966));
     profil['logo'] = await _png(600, 130, const Color(0xFF22D3EE));
-    final schrift = File(r'C:\Windows\Fonts\segoeui.ttf');
-    if (!schrift.existsSync()) return;
-    await (FontLoader('Segoe UI')
-          ..addFont(
-              Future.value(ByteData.sublistView(schrift.readAsBytesSync()))))
+    final schriften = [
+      for (final f in ['segoeui', 'segoeuib'])
+        File('C:\\Windows\\Fonts\\$f.ttf')
+    ].where((f) => f.existsSync());
+    if (schriften.isNotEmpty) {
+      final segoe = FontLoader('Segoe UI');
+      for (final f in schriften) {
+        segoe.addFont(Future.value(ByteData.sublistView(f.readAsBytesSync())));
+      }
+      await segoe.load();
+    }
+    await (FontLoader('MaterialIcons')
+          ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf')))
         .load();
   });
 
@@ -258,11 +266,6 @@ void main() {
       ),
     ));
     await tester.pump();
-    await tester.runAsync(() async {
-      for (final e in find.byType(Image).evaluate().toList()) {
-        await precacheImage((e.widget as Image).image, e);
-      }
-    });
     await tester.pump();
     expect(tester.takeException(), isNull);
     if (fotos == null) return;
@@ -303,7 +306,18 @@ void main() {
       {bool angenommen = true, bool datei = false}) async {
     // Jeder Fall mit eigenem Ausweis, das Ergebnis wird je Ausweis gemerkt
     final avatar = 'nf-ausweis:${'${nr++}'.padLeft(43, 'z')}';
-    if (art != null) await tester.runAsync(() => lader[art]!(avatar));
+    if (art != null) {
+      await tester.runAsync(() async {
+        final p = await lader[art]!(avatar);
+        // Bilder vorab dekodieren, im Test läuft die Zeit sonst nicht weiter
+        for (final b in [p!.foto!, p.logo!]) {
+          final fertig = Completer<void>();
+          MemoryImage(b).resolve(ImageConfiguration.empty).addListener(
+              ImageStreamListener((_, __) => fertig.complete()));
+          await fertig.future;
+        }
+      });
+    }
     return Client(1, angenommen, datei, false, 'Jörg, NetFusion Systems',
         '73017653', true, true, true)
       ..avatar = art == null ? 'https://example.com/fremd.png' : avatar;
@@ -311,6 +325,8 @@ void main() {
 
   final hoch = kConnectionManagerWindowSizeClosedChat;
   const niedrig = Size(300, 490);
+  // Echte Schrift der Windows-Oberfläche, damit Breiten und Umbrüche stimmen
+  const windows = TargetPlatformVariant({TargetPlatform.windows});
   for (final (name, art, groesse, angenommen, datei, schrift) in [
     ('fremd-angefragt', null, hoch, false, false, 1.0),
     ('fremd-verbunden', null, hoch, true, false, 1.0),
@@ -341,7 +357,7 @@ void main() {
         expect(find.text(text).hitTestable(), findsOneWidget, reason: text);
       }
       await tester.pumpWidget(const SizedBox());
-    });
+    }, variant: windows);
   }
 
   testWidgets('Mit Sprachanruf bleibt „Trennen“ erreichbar', (tester) async {
@@ -352,14 +368,14 @@ void main() {
     await zeige(tester, 'sprachanruf', niedrig, () => fenster(client));
     expect(find.text('Verbindung trennen').hitTestable(), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
-  });
+  }, variant: windows);
 
   testWidgets('Solange geprüft wird, steht das da', (tester) async {
     await zeige(tester, 'prueft', hoch,
         () => const NfHerkunft(profil: null, prueft: true));
-    expect(find.text('nf_checking'), findsOneWidget);
+    expect(find.text(_deutsch('nf_checking')), findsOneWidget);
     expect(find.text(_deutsch('nf_unverified')), findsNothing);
-  });
+  }, variant: windows);
 
   for (final art in [null, 'gut', 'lang']) {
     testWidgets('Handy, ${art ?? 'fremd'}', (tester) async {
@@ -372,6 +388,6 @@ void main() {
       expect(find.byType(NfFirma), art == null ? findsNothing : findsOneWidget);
       expect(find.text(_deutsch('nf_unverified')),
           art == null ? findsOneWidget : findsNothing);
-    });
+    }, variant: windows);
   }
 }
