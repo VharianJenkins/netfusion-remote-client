@@ -7,10 +7,8 @@ name: NetFusion Remote – Android
 # Veröffentlicht nichts: Die signierten APKs liegen einen Tag als Artefakte am Lauf.
 
 on:
+  # Nur von Hand: Jeder Lauf signiert mit dem echten Schlüssel
   workflow_dispatch:
-  push:
-    branches: [android]
-    paths: ["flutter/**", "src/**", ".github/workflows/netfusion-android.yml"]
 
 permissions:
   contents: read

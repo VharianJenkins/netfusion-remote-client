@@ -217,6 +217,7 @@ class MainService : Service() {
             override fun onReceiveResult(resultCode: Int, resultData: Bundle?) {
                 if (resultCode == RES_FAILED) {
                     cancelMediaProjectionRecovery()
+                    nfSitzungBeenden()
                 }
             }
         }
@@ -273,6 +274,10 @@ class MainService : Service() {
         Log.d(logTag, "onTaskRemoved, closing outgoing sessions")
         FFI.closeAllSessions()
         super.onTaskRemoved(rootIntent)
+        // Der Kunde hat die App geschlossen und könnte die Sitzung sonst nicht mehr beenden
+        if (nfKunde) {
+            nfProzessBeenden()
+        }
     }
 
     private var isHalfScale: Boolean? = null;
@@ -437,17 +442,39 @@ class MainService : Service() {
             return
         }
         Log.d(logTag, "MediaProjection stopped")
-        val wasCapturing = isStart
         setMediaProjectionForegroundService(false)
         stopCapture()
-        // Gibt der Kunde erneut frei, bekommt eine noch stehende Verbindung wieder ein Bild
-        captureRestartPending = wasCapturing
         virtualDisplay?.release()
         virtualDisplay = null
         mediaProjection = null
         mediaProjectionCallback = null
         _isReady = false
         checkMediaPermission()
+        nfSitzungBeenden()
+    }
+
+    private val nfKunde by lazy { getString(R.string.nf_rolle) != "techniker" }
+
+    /// NetFusion Remote: Endet beim Kunden die Bildschirmaufnahme, enden auch Bedienung, Dateien
+    /// und Verbindungen. Sonst bliebe der Techniker verbunden, obwohl nichts mehr freigegeben ist.
+    private fun nfSitzungBeenden() {
+        if (!nfKunde) return
+        if (MainActivity.oberflaecheAktiv) {
+            Handler(Looper.getMainLooper()).post {
+                MainActivity.flutterMethodChannel?.invokeMethod("stop_service", null)
+            }
+        } else {
+            nfProzessBeenden()
+        }
+    }
+
+    /// Ohne Oberfläche trennt nur das Ende des Prozesses sicher alle Verbindungen.
+    private fun nfProzessBeenden() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            InputService.ctx?.disableSelf()
+        }
+        destroy()
+        Process.killProcess(Process.myPid())
     }
 
     @Synchronized
@@ -580,9 +607,6 @@ class MainService : Service() {
         }
         if (mediaProjection == null) {
             Log.w(logTag, "startCapture fail,mediaProjection is null")
-            // Nachholen, sobald der Kunde den Bildschirm wieder freigibt. Trennt der Techniker
-            // vorher, setzt stopCapture das zurück.
-            captureRestartPending = true
             return false
         }
         captureRestartInVoiceCall = inVoiceCall

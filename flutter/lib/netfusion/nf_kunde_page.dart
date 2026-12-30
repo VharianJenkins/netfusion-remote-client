@@ -76,7 +76,7 @@ class _NfKundePageState extends State<NfKundePage> {
   void _statusGeaendert() {
     if (!mounted) return;
     if (!_warBereit && _modell.isStart && _modell.mediaOk) {
-      setState(() => _warBereit = true);
+      _warBereit = true;
     }
     if (nfFernsteuerungAusschalten(
         geprueft: _geprueft && !_laeuft,
@@ -154,7 +154,7 @@ class _NfKundePageState extends State<NfKundePage> {
               child: switch (_schritt) {
                 _Schritt.datenschutz => _datenschutz(),
                 _Schritt.zugriff => _zugriff(),
-                _Schritt.freigabe => _Freigabe(warBereit: _warBereit),
+                _Schritt.freigabe => const _Freigabe(),
               },
             ),
           ),
@@ -240,15 +240,18 @@ class _NfKundePageState extends State<NfKundePage> {
             'Gerät bedienen':
                 'Nur wenn Sie die Fernsteuerung danach zusätzlich einschalten.',
             'Dateien übertragen':
-                'Nur im Ordner dieser App, zum Beispiel für Anleitungen.',
+                'Nur im Ordner dieser App, zum Beispiel für Anleitungen. Dort '
+                    'kann er Dateien auch lesen, umbenennen und löschen.',
             'Text in die Zwischenablage legen':
                 'Er steht dann auf diesem Gerät zum Einfügen bereit. Was Sie '
                     'selbst kopieren, sendet die App ihm nicht.',
+            'Ihnen schreiben': 'Nachrichten im Bereich „Chat“ dieser App.',
           }),
           const SizedBox(height: 12),
           const Text(
               'Jede Verbindung nehmen Sie selbst an. Sie können die Freigabe '
-              'jederzeit beenden. Schließen Sie vorher Apps mit Passwörtern '
+              'jederzeit beenden. Sie endet auch, wenn Sie das Gerät sperren '
+              'oder die App schließen. Schließen Sie vorher Apps mit Passwörtern '
               'oder Bankdaten.',
               style: TextStyle(fontSize: 15, height: 1.45)),
           const SizedBox(height: 12),
@@ -268,9 +271,7 @@ class _NfKundePageState extends State<NfKundePage> {
 
 /// Laufende Freigabe: Nummer, Anfragen annehmen, Fernsteuerung, Beenden.
 class _Freigabe extends StatefulWidget {
-  const _Freigabe({required this.warBereit});
-
-  final bool warBereit;
+  const _Freigabe();
 
   @override
   State<_Freigabe> createState() => _FreigabeState();
@@ -331,11 +332,8 @@ class _FreigabeState extends State<_Freigabe> {
     final id = modell.serverId.value.text.replaceAll(' ', '');
     final verbunden =
         modell.clients.any((c) => c.authorized && !c.disconnected);
-    final unterbrochen = nfAufnahmeUnterbrochen(
-        aufnahme: modell.mediaOk, warBereit: widget.warBereit);
     final status = nfFreigabeStatus(
         aufnahme: modell.mediaOk,
-        warBereit: widget.warBereit,
         verbunden: verbunden,
         server: modell.connectStatus > 0);
     return Column(
@@ -376,29 +374,15 @@ class _FreigabeState extends State<_Freigabe> {
         ),
         const SizedBox(height: 14),
         Row(children: [
-          if (unterbrochen)
-            const Icon(Icons.pause_circle_outline)
-          else if (bereit)
-            const Icon(Icons.check_circle, color: Color(0xFF16A34A))
-          else
-            const SizedBox(
-                width: 22,
-                height: 22,
-                child: CircularProgressIndicator(strokeWidth: 2.5)),
+          bereit
+              ? const Icon(Icons.check_circle, color: Color(0xFF16A34A))
+              : const SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2.5)),
           const SizedBox(width: 12),
           Expanded(child: Text(status, style: const TextStyle(fontSize: 15))),
         ]),
-        if (unterbrochen) ...[
-          const SizedBox(height: 12),
-          // Android fragt erneut nach. Lehnt der Kunde ab, endet die Freigabe.
-          FilledButton(
-            onPressed: () => gFFI.invokeMethod('init_service'),
-            style:
-                FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-            child: const Text('Bildschirm wieder freigeben',
-                style: TextStyle(fontSize: 16)),
-          ),
-        ],
         const SizedBox(height: 6),
         // Anfragen und laufende Verbindungen mit Annehmen, Ablehnen, Trennen
         const ConnectionManager(),

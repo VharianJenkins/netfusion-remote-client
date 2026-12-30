@@ -1275,9 +1275,14 @@ pub fn get_custom_rendezvous_server(custom: String) -> String {
     "".to_owned()
 }
 
+/// Datenschutz: Die Kunden-App ruft die API von RustDesk nicht auf. Diese liefe unverschlüsselt über
+/// Port 21114 und könnte Gerätedaten, Verbindungen und Dateinamen verraten oder Vorgaben annehmen.
+/// Die Zustimmungen gehen getrennt davon über HTTPS (flutter/lib/netfusion/nf_api.dart).
+const NF_NO_API: &str = "nf-no-api";
+
 #[inline]
 pub fn get_api_server(api: String, custom: String) -> String {
-    if Config::no_register_device() {
+    if Config::no_register_device() || get_builtin_option(NF_NO_API) == "Y" {
         return "".to_owned();
     }
     let mut res = get_api_server_(api, custom);
@@ -2706,12 +2711,20 @@ pub(crate) fn apply_netfusion_android_role(technician: bool) {
     overwrite.insert("approve-mode".to_owned(), "click".to_owned());
     overwrite.insert(keys::OPTION_ENABLE_TUNNEL.to_owned(), "N".to_owned());
     overwrite.insert(keys::OPTION_ENABLE_AUDIO.to_owned(), "N".to_owned());
+    // Kamera, Terminal und Neustart nennt der Zustimmungstext ebenfalls nicht
+    for key in [
+        keys::OPTION_ENABLE_CAMERA,
+        keys::OPTION_ENABLE_TERMINAL,
+        keys::OPTION_ENABLE_REMOTE_RESTART,
+    ] {
+        overwrite.insert(key.to_owned(), "N".to_owned());
+    }
     drop(overwrite);
     disable_lan_discovery();
-    config::BUILTIN_SETTINGS
-        .write()
-        .unwrap()
-        .insert("hide-security-settings".to_owned(), "Y".to_owned());
+    let mut builtin = config::BUILTIN_SETTINGS.write().unwrap();
+    builtin.insert("hide-security-settings".to_owned(), "Y".to_owned());
+    builtin.insert(NF_NO_API.to_owned(), "Y".to_owned());
+    drop(builtin);
     config::OVERWRITE_LOCAL_SETTINGS
         .write()
         .unwrap()
@@ -3887,6 +3900,35 @@ pub(crate) mod netfusion_tests {
         let errors = String::from_utf8_lossy(&out.stderr);
         assert!(out.status.success(), "{text}{errors}");
         assert!(text.contains("1 passed"), "{text}");
+    }
+
+    // Eigener Prozess, weil die festen Vorgaben sonst andere Tests stören.
+    #[test]
+    fn kunden_app_ohne_api_kamera_und_terminal() {
+        const CHILD: &str = "NF_TEST_KUNDE_API";
+        if std::env::var_os(CHILD).is_none() {
+            let name = "common::netfusion_tests::kunden_app_ohne_api_kamera_und_terminal";
+            return run_as_child(CHILD, name);
+        }
+        let api = |api: &str| get_api_server(api.to_owned(), "remote.example".to_owned());
+        // Ohne die Vorgabe gibt es die Adresse, sonst würde der Test nichts belegen
+        assert_eq!(api(""), "http://remote.example:21114");
+        apply_netfusion_android_role(false);
+        assert_eq!(api(""), "");
+        assert_eq!(api("https://api.example"), "");
+        assert_eq!(
+            get_audit_server("".to_owned(), "remote.example".to_owned(), "conn".to_owned()),
+            ""
+        );
+        for key in [
+            keys::OPTION_ENABLE_CAMERA,
+            keys::OPTION_ENABLE_TERMINAL,
+            keys::OPTION_ENABLE_REMOTE_RESTART,
+        ] {
+            // Auch eine gespeicherte Einstellung darf es nicht wieder einschalten
+            Config::set_option(key.to_owned(), "Y".to_owned());
+            assert_eq!(Config::get_option(key), "N", "{key}");
+        }
     }
 
     #[tokio::test]

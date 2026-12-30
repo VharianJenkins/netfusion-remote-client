@@ -2,41 +2,30 @@
 import 'package:flutter_hbb/netfusion/nf_freigabe.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-String _status({
-  bool aufnahme = true,
-  bool warBereit = true,
-  bool verbunden = false,
-  bool server = true,
-}) =>
-    nfFreigabeStatus(
-        aufnahme: aufnahme,
-        warBereit: warBereit,
-        verbunden: verbunden,
-        server: server);
-
 void main() {
   test('Status während der Freigabe', () {
-    expect(_status(aufnahme: false, warBereit: false),
-        startsWith('Bitte bestätigen'));
-    expect(_status(server: false), startsWith('Verbindung zum NetFusion-Server'));
+    String status(bool aufnahme, bool verbunden, bool server) =>
+        nfFreigabeStatus(
+            aufnahme: aufnahme, verbunden: verbunden, server: server);
+    expect(status(false, true, true), startsWith('Bitte bestätigen'));
+    expect(status(true, false, false),
+        startsWith('Verbindung zum NetFusion-Server'));
     // Den Anfang dieses Satzes sucht der Emulator-Test
-    expect(_status(), startsWith('Bereit. Warten Sie'));
-    expect(_status(verbunden: true), startsWith('Verbunden.'));
-  });
-
-  test('beendete Aufnahme wird erklärt, auch bei stehender Verbindung', () {
-    for (final verbunden in [false, true]) {
-      expect(_status(aufnahme: false, verbunden: verbunden),
-          contains('sieht nichts mehr'));
-    }
-    expect(nfAufnahmeUnterbrochen(aufnahme: false, warBereit: true), isTrue);
-    expect(nfAufnahmeUnterbrochen(aufnahme: false, warBereit: false), isFalse);
-    expect(nfAufnahmeUnterbrochen(aufnahme: true, warBereit: true), isFalse);
+    expect(status(true, false, true), startsWith('Bereit. Warten Sie'));
+    expect(status(true, true, true), startsWith('Verbunden.'));
   });
 
   test('Hinweis nach dem Ende unterscheidet Abbruch und Sitzungsende', () {
-    expect(nfEndeHinweis(warBereit: true), contains('beendet'));
+    expect(nfEndeHinweis(warBereit: true), contains('ist beendet'));
     expect(nfEndeHinweis(warBereit: false), contains('nicht freigegeben'));
+  });
+
+  test('Bilder der Gegenseite werden nie aus dem Netz geladen', () {
+    for (final url in ['http://a.b/c.png', ' HTTPS://a.b/c.png', 'file:///x']) {
+      expect(nfBildOhneAdresse(url), isEmpty, reason: url);
+    }
+    const eigenes = 'data:image/png;base64,AAAA';
+    expect(nfBildOhneAdresse(eigenes), eigenes);
   });
 
   test('Bedienungshilfe geht ohne Freigabe aus, vorher nie', () {

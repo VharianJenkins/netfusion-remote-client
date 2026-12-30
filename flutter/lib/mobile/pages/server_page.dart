@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_hbb/netfusion/nf_freigabe.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_home_page.dart';
 import 'package:flutter_hbb/mobile/widgets/dialog.dart';
 import 'package:flutter_hbb/models/chat_model.dart';
@@ -920,6 +921,12 @@ class ClientInfo extends StatelessWidget {
                     Text(client.name, style: const TextStyle(fontSize: 18)),
                     const SizedBox(width: 8),
                     Text(client.peerId, style: const TextStyle(fontSize: 10)),
+                    if (!client.authorized && isAndroid && bind.isIncomingOnly())
+                      const Padding(
+                        padding: EdgeInsets.only(top: 6),
+                        child: Text(kNfNameUngeprueft,
+                            style: TextStyle(fontSize: 14, height: 1.35)),
+                      ),
                     if (client.portForward.isNotEmpty)
                       Text(
                           "${translate('TCP tunneling')}: ${client.portForward}",
@@ -937,7 +944,7 @@ class ClientInfo extends StatelessWidget {
       child: Text(client.name.isNotEmpty ? client.name[0] : '?'),
     );
     return buildAvatarWidget(
-          avatar: client.avatar,
+          avatar: nfBildOhneAdresse(client.avatar),
           size: 40,
           fallback: fallback,
         ) ??
