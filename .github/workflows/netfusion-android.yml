@@ -258,6 +258,15 @@ jobs:
               echo "::error::$ziel: $ton statt $soll Rechte für das Mikrofon"
               exit 1
             fi
+            if [ "$NF_ROLLE" = kunde ]; then
+              verboten=$({ "$BT/aapt2" dump permissions "$ziel"; "$BT/aapt2" dump xmltree --file AndroidManifest.xml "$ziel"; } \
+                | grep -oE "permission\.CAMERA|RECEIVE_BOOT_COMPLETED|SYSTEM_ALERT_WINDOW|REQUEST_IGNORE_BATTERY_OPTIMIZATIONS|BootReceiver" | sort -u | tr '\n' ' ' || true)
+              if [ -n "$verboten" ]; then
+                echo "::error::$ziel enthält für Kunden gesperrte Angaben: $verboten"
+                exit 1
+              fi
+              echo "Keine gesperrten Rechte"
+            fi
             ls -l "$ziel"
           done
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

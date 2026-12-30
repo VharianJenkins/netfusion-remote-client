@@ -464,15 +464,22 @@ class MainService : Service() {
     }
 
     private val nfKunde by lazy { getString(R.string.nf_rolle) != "techniker" }
+    private val nfHauptfaden = Handler(Looper.getMainLooper())
+
+    /// Läuft nur, wenn destroy() nach nfSitzungBeenden() ausgeblieben ist.
+    private val nfNachfassen = Runnable { nfProzessBeenden() }
 
     /// NetFusion Remote: Endet beim Kunden die Bildschirmaufnahme, enden auch Bedienung, Dateien
     /// und Verbindungen. Sonst bliebe der Techniker verbunden, obwohl nichts mehr freigegeben ist.
     private fun nfSitzungBeenden() {
         if (!nfKunde) return
         if (MainActivity.oberflaecheAktiv) {
-            Handler(Looper.getMainLooper()).post {
+            nfHauptfaden.post {
                 MainActivity.flutterMethodChannel?.invokeMethod("stop_service", null)
             }
+            // Die Oberfläche kann noch laden oder nichts von der Freigabe wissen
+            nfHauptfaden.removeCallbacks(nfNachfassen)
+            nfHauptfaden.postDelayed(nfNachfassen, 4000)
         } else {
             nfProzessBeenden()
         }
@@ -513,9 +520,6 @@ class MainService : Service() {
 
     /// Ohne Oberfläche trennt nur das Ende des Prozesses sicher alle Verbindungen.
     private fun nfProzessBeenden() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            InputService.ctx?.disableSelf()
-        }
         destroy()
         Process.killProcess(Process.myPid())
     }
@@ -538,6 +542,7 @@ class MainService : Service() {
                 cancelMediaProjectionRecovery()
                 _isReady = false
                 checkMediaPermission()
+                nfSitzungBeenden()
             }
             return
         }
@@ -549,6 +554,7 @@ class MainService : Service() {
                 _isReady = false
                 setMediaProjectionForegroundService(false)
                 checkMediaPermission()
+                nfSitzungBeenden()
             }
             return
         }
@@ -748,7 +754,12 @@ class MainService : Service() {
 
     fun destroy() {
         Log.d(logTag, "destroy service")
+        nfHauptfaden.removeCallbacks(nfNachfassen)
         nfBildschirmLoslassen()
+        // Unabhängig von der Oberfläche: Die Fernsteuerung gilt nur für diese Sitzung
+        if (nfKunde && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            InputService.ctx?.disableSelf()
+        }
         _isReady = false
         _isAudioStart = false
 
@@ -844,6 +855,12 @@ class MainService : Service() {
         setMediaProjectionForegroundService(false)
         _isReady = false
         checkMediaPermission()
+        if (nfKunde) {
+            // Nicht von selbst erneut fragen: Eine neue Freigabe beginnt mit der Zustimmung
+            captureRestartPending = false
+            nfSitzungBeenden()
+            return false
+        }
         requestMediaProjection(true)
         return false
     }

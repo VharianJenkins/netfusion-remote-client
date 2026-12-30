@@ -92,9 +92,11 @@ der **AGPL-3.0**; der vollständige Quellcode aller Änderungen liegt in diesem 
 
 ## Android-Build
 
-*Actions → NetFusion Remote – Android → Run workflow*. Der Workflow startet auch bei jedem Push auf den Branch
-`android`, der `flutter/`, `src/` oder den Workflow selbst ändert. Den Branch nach dem Merge auf den Stand von
-`master` bringen; bis dahin nicht von dort bauen, er enthält den alten Code.
+*Actions → NetFusion Remote – Android → Run workflow*. Er startet nur von Hand, weil jeder Lauf mit dem echten
+Schlüssel signiert. Vom Branch `android` nicht bauen, er enthält den alten Code und Workflow.
+
+Bei der Kunden-App endet die ganze Sitzung (Verbindungen, Bedienungshilfe), sobald die Bildschirmaufnahme endet, das
+Gerät gesperrt oder die App geschlossen wird (`nfSitzungBeenden` in `MainService.kt`).
 
 Nötig sind die beiden Variablen unten und die Secrets `ANDROID_SIGNING_KEY` (PKCS12, Base64, Alias `netfusion`)
 und `ANDROID_KEY_STORE_PASSWORD`. Updates müssen immer mit demselben Schlüssel signiert werden.

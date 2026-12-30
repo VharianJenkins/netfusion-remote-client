@@ -255,6 +255,11 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Kunden-App: Andere Apps dürfen Zustimmung und Annehmen nicht überdecken
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            getString(R.string.nf_rolle) != "techniker") {
+            window.setHideOverlayWindows(true)
+        }
         if (_rdClipboardManager == null) {
             _rdClipboardManager = RdClipboardManager(getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
             FFI.setClipboardManager(_rdClipboardManager!!)
