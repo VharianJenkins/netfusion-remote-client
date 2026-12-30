@@ -15,6 +15,7 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'nf_api.dart';
+import 'nf_freigabe.dart';
 
 class NfKundePage extends StatefulWidget implements PageShape {
   NfKundePage({Key? key}) : super(key: key);
@@ -39,6 +40,13 @@ class _NfKundePageState extends State<NfKundePage> {
   bool _ok = false;
   bool _laeuft = false;
   String? _fehler;
+  String? _hinweis;
+
+  /// Der Stand von Android (Aufnahme, Bedienungshilfe) ist abgefragt.
+  bool _geprueft = false;
+
+  /// Die Bildschirmaufnahme lief in dieser Freigabe schon einmal.
+  bool _warBereit = false;
   final ServerModel _modell = gFFI.serverModel;
 
   @override
@@ -47,8 +55,16 @@ class _NfKundePageState extends State<NfKundePage> {
     _modell.addListener(_statusGeaendert);
     // Läuft die Freigabe noch (App neu geöffnet), direkt die Nummer zeigen.
     if (_modell.isStart) _schritt = _Schritt.freigabe;
-    gFFI.invokeMethod('check_service');
+    _standAbfragen();
     _modell.checkAndroidPermission();
+  }
+
+  Future<void> _standAbfragen() async {
+    await gFFI.invokeMethod('check_service');
+    // Die Antworten kommen als eigene Nachrichten, erst die Bedienungshilfe, dann die Aufnahme
+    await Future.delayed(const Duration(seconds: 1));
+    _geprueft = true;
+    _statusGeaendert();
   }
 
   @override
@@ -58,17 +74,29 @@ class _NfKundePageState extends State<NfKundePage> {
   }
 
   void _statusGeaendert() {
-    if (!mounted || _laeuft) return;
+    if (!mounted) return;
+    if (!_warBereit && _modell.isStart && _modell.mediaOk) {
+      setState(() => _warBereit = true);
+    }
+    if (nfFernsteuerungAusschalten(
+        geprueft: _geprueft && !_laeuft,
+        freigabe: _modell.isStart,
+        fernsteuerung: _modell.inputOk)) {
+      gFFI.invokeMethod('stop_input');
+    }
+    if (_laeuft) return;
     if (_modell.isStart && _schritt != _Schritt.freigabe) {
       setState(() => _schritt = _Schritt.freigabe);
     } else if (!_modell.isStart && _schritt == _Schritt.freigabe) {
       // Freigabe beendet oder abgelehnt: für die nächste Sitzung neu zustimmen.
-      _gehe(_Schritt.datenschutz);
+      _gehe(_Schritt.datenschutz, hinweis: nfEndeHinweis(warBereit: _warBereit));
+      _warBereit = false;
     }
   }
 
-  void _gehe(_Schritt s) => setState(() {
+  void _gehe(_Schritt s, {String? hinweis}) => setState(() {
         _schritt = s;
+        _hinweis = hinweis;
         _ok = false;
         _fehler = null;
       });
@@ -126,7 +154,7 @@ class _NfKundePageState extends State<NfKundePage> {
               child: switch (_schritt) {
                 _Schritt.datenschutz => _datenschutz(),
                 _Schritt.zugriff => _zugriff(),
-                _Schritt.freigabe => const _Freigabe(),
+                _Schritt.freigabe => _Freigabe(warBereit: _warBereit),
               },
             ),
           ),
@@ -167,14 +195,18 @@ class _NfKundePageState extends State<NfKundePage> {
         'Mit dieser App kann Ihr Techniker Ihnen auf diesem Gerät helfen. '
             'Geben Sie es nur frei, wenn Sie gerade mit NetFusion Systems sprechen.',
         [
+          if (_hinweis != null) ...[
+            _Hinweis(_hinweis!),
+            const SizedBox(height: 16),
+          ],
           const _Punkte({
             'Zweck': 'Fernwartung und technischer Support. Der Bildschirm wird '
                 'nur während einer aktiven Sitzung übertragen.',
             'Übertragung': 'Verschlüsselt über eigene Server von NetFusion '
                 'Systems. Der Bildschirm wird nicht als Video aufgezeichnet. '
                 'Der Techniker kann einzelne Bildschirmfotos speichern.',
-            'Protokoll': 'Datum, Dauer, Gerätename und Ihre Zustimmung werden '
-                'zu Nachweiszwecken gespeichert.',
+            'Protokoll': 'Datum, Dauer, Gerätename, IP-Adresse und Ihre '
+                'Zustimmung werden zu Nachweiszwecken gespeichert.',
             'Verantwortung': 'NetFusion Systems, Arnsberg, ist '
                 'Auftragsverarbeiter. Verantwortlich für Ihre Daten bleiben Sie.',
             'Ihre Rechte': 'Auskunft, Berichtigung, Löschung und Widerruf '
@@ -236,7 +268,9 @@ class _NfKundePageState extends State<NfKundePage> {
 
 /// Laufende Freigabe: Nummer, Anfragen annehmen, Fernsteuerung, Beenden.
 class _Freigabe extends StatefulWidget {
-  const _Freigabe();
+  const _Freigabe({required this.warBereit});
+
+  final bool warBereit;
 
   @override
   State<_Freigabe> createState() => _FreigabeState();
@@ -271,7 +305,10 @@ class _FreigabeState extends State<_Freigabe> {
             '3. Schalten Sie die Bedienungshilfe ein und kehren Sie zurück.\n\n'
             'Ist der Schalter grau, öffnen Sie in den Android-Einstellungen '
             'die App-Info von NetFusion Remote, tippen oben rechts auf die '
-            'drei Punkte und dann auf „Eingeschränkte Einstellungen zulassen“.'),
+            'drei Punkte und dann auf „Eingeschränkte Einstellungen zulassen“.\n\n'
+            'Neuere Android-Versionen können das Einschalten während eines '
+            'Telefonats sperren. Legen Sie dann kurz auf und rufen Sie Ihren '
+            'Techniker danach wieder an.'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(c, false),
@@ -294,13 +331,13 @@ class _FreigabeState extends State<_Freigabe> {
     final id = modell.serverId.value.text.replaceAll(' ', '');
     final verbunden =
         modell.clients.any((c) => c.authorized && !c.disconnected);
-    final status = !modell.mediaOk
-        ? 'Bitte bestätigen Sie die Bildschirmaufnahme.'
-        : verbunden
-            ? 'Verbunden. Ihr Techniker sieht jetzt Ihren Bildschirm.'
-            : modell.connectStatus > 0
-                ? 'Bereit. Warten Sie auf die Anfrage Ihres Technikers.'
-                : 'Verbindung zum NetFusion-Server wird aufgebaut …';
+    final unterbrochen = nfAufnahmeUnterbrochen(
+        aufnahme: modell.mediaOk, warBereit: widget.warBereit);
+    final status = nfFreigabeStatus(
+        aufnahme: modell.mediaOk,
+        warBereit: widget.warBereit,
+        verbunden: verbunden,
+        server: modell.connectStatus > 0);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -339,15 +376,29 @@ class _FreigabeState extends State<_Freigabe> {
         ),
         const SizedBox(height: 14),
         Row(children: [
-          bereit
-              ? const Icon(Icons.check_circle, color: Color(0xFF16A34A))
-              : const SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: CircularProgressIndicator(strokeWidth: 2.5)),
+          if (unterbrochen)
+            const Icon(Icons.pause_circle_outline)
+          else if (bereit)
+            const Icon(Icons.check_circle, color: Color(0xFF16A34A))
+          else
+            const SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(strokeWidth: 2.5)),
           const SizedBox(width: 12),
           Expanded(child: Text(status, style: const TextStyle(fontSize: 15))),
         ]),
+        if (unterbrochen) ...[
+          const SizedBox(height: 12),
+          // Android fragt erneut nach. Lehnt der Kunde ab, endet die Freigabe.
+          FilledButton(
+            onPressed: () => gFFI.invokeMethod('init_service'),
+            style:
+                FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+            child: const Text('Bildschirm wieder freigeben',
+                style: TextStyle(fontSize: 16)),
+          ),
+        ],
         const SizedBox(height: 6),
         // Anfragen und laufende Verbindungen mit Annehmen, Ablehnen, Trennen
         const ConnectionManager(),
@@ -428,6 +479,24 @@ class _Link extends StatelessWidget {
                   fontSize: klein ? 13 : 15,
                   decoration: TextDecoration.underline)),
         ),
+      );
+}
+
+class _Hinweis extends StatelessWidget {
+  const _Hinweis(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        liveRegion: true,
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Icon(Icons.info_outline, size: 22),
+          const SizedBox(width: 10),
+          Expanded(
+              child: Text(text,
+                  style: const TextStyle(fontSize: 15, height: 1.4))),
+        ]),
       );
 }
 

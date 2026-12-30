@@ -437,8 +437,11 @@ class MainService : Service() {
             return
         }
         Log.d(logTag, "MediaProjection stopped")
+        val wasCapturing = isStart
         setMediaProjectionForegroundService(false)
         stopCapture()
+        // Gibt der Kunde erneut frei, bekommt eine noch stehende Verbindung wieder ein Bild
+        captureRestartPending = wasCapturing
         virtualDisplay?.release()
         virtualDisplay = null
         mediaProjection = null
@@ -577,6 +580,9 @@ class MainService : Service() {
         }
         if (mediaProjection == null) {
             Log.w(logTag, "startCapture fail,mediaProjection is null")
+            // Nachholen, sobald der Kunde den Bildschirm wieder freigibt. Trennt der Techniker
+            // vorher, setzt stopCapture das zurück.
+            captureRestartPending = true
             return false
         }
         captureRestartInVoiceCall = inVoiceCall

@@ -7,8 +7,8 @@ import 'package:flutter_hbb/common.dart';
 import 'package:http/http.dart' as http;
 
 /// Versionen der Zustimmungstexte. Bei Textänderungen hochzählen.
-const kNfDatenschutzVersion = '2026-12b';
-const kNfZugriffVersion = '2026-12b-mobil';
+const kNfDatenschutzVersion = '2026-12c';
+const kNfZugriffVersion = '2026-12c-mobil';
 
 class NfFehler implements Exception {
   NfFehler(this.text, {this.abgemeldet = false});

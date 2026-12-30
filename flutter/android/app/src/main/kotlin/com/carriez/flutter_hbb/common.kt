@@ -20,6 +20,7 @@ import android.util.Log
 import android.view.WindowManager
 import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat.getSystemService
+import com.hjq.permissions.OnPermissionCallback
 import com.hjq.permissions.Permission
 import com.hjq.permissions.XXPermissions
 import ffi.FFI
@@ -80,18 +81,26 @@ fun isSupportVoiceCall(): Boolean {
 }
 
 fun requestPermission(context: Context, type: String) {
+    // Auch die Ablehnung melden, sonst wartet Flutter zwei Minuten auf die Antwort
+    fun melden(erteilt: Boolean) {
+        Handler(Looper.getMainLooper()).post {
+            MainActivity.flutterMethodChannel?.invokeMethod(
+                "on_android_permission_result",
+                mapOf("type" to type, "result" to erteilt)
+            )
+        }
+    }
     XXPermissions.with(context)
         .permission(type)
-        .request { _, all ->
-            if (all) {
-                Handler(Looper.getMainLooper()).post {
-                    MainActivity.flutterMethodChannel?.invokeMethod(
-                        "on_android_permission_result",
-                        mapOf("type" to type, "result" to all)
-                    )
-                }
+        .request(object : OnPermissionCallback {
+            override fun onGranted(permissions: MutableList<String>, allGranted: Boolean) {
+                melden(allGranted)
             }
-        }
+
+            override fun onDenied(permissions: MutableList<String>, doNotAskAgain: Boolean) {
+                melden(false)
+            }
+        })
 }
 
 fun startAction(context: Context, action: String) {
