@@ -212,7 +212,8 @@ Vor dem Merge müssen auf dem Branch grün sein:
 
 - `ci.yml`: Rust-Tests, darunter `keine_fremden_stun_server`, `vorgaben_kommen_nicht_von_aussen`,
   `seitenwechsel_wird_immer_abgelehnt`, `kunden_app_lehnt_portweiterleitung_ab`,
-  `kunden_app_ohne_freigabe_beendet_verbindungen`, `kunden_app_ohne_api_kamera_und_terminal`,
+  `kunden_app_nimmt_nur_einen_techniker_an`, `kunden_app_ohne_freigabe_beendet_verbindungen`,
+  `kunden_app_ohne_api_kamera_und_terminal`,
   `keine_antwort_auf_geraetesuche`, `oberflaeche_kann_festes_kennwort_nur_entfernen`,
   `verbindungsfenster_laesst_sich_nicht_verstecken`, `direkter_ip_zugriff_bleibt_aus`,
   `freigabemodus_kennwort_wirkt_wie_beides`, `nur_bekannte_sonderformate_werden_angenommen`,

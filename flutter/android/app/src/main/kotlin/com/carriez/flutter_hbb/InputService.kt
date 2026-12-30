@@ -785,7 +785,9 @@ class InputService : AccessibilityService() {
         if (MainService.offeneAnfragen.isNotEmpty()) return false
         if (!MainActivity.istSichtbar) return true
         val jetzt = SystemClock.elapsedRealtime()
-        if (nfZuletztVerlassen != 0L && jetzt - nfZuletztVerlassen < 10_000) return false
+        // Beim ersten Mal sofort, danach hat der Kunde nach jeder Rückkehr zehn Sekunden Zeit
+        val seit = maxOf(nfZuletztVerlassen, MainActivity.sichtbarSeit)
+        if (nfZuletztVerlassen != 0L && jetzt - seit < 10_000) return false
         nfZuletztVerlassen = jetzt
         return true
     }

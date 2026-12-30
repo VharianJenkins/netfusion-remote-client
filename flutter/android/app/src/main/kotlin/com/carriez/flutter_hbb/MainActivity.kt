@@ -20,6 +20,7 @@ import android.content.ClipboardManager
 import android.os.Bundle
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
 import android.view.WindowManager
@@ -61,6 +62,10 @@ class MainActivity : FlutterActivity() {
         private val sichtbareFenster: MutableSet<Any> = Collections.synchronizedSet(HashSet<Any>())
         val istSichtbar: Boolean
             get() = sichtbareFenster.isNotEmpty()
+
+        @Volatile
+        var sichtbarSeit = 0L
+            private set
         private var _rdClipboardManager: RdClipboardManager? = null
         val rdClipboardManager: RdClipboardManager?
             get() = _rdClipboardManager;
@@ -1096,6 +1101,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onStart() {
         sichtbareFenster.add(nfMarke)
+        sichtbarSeit = SystemClock.elapsedRealtime()
         super.onStart()
         stopService(Intent(this, FloatingWindowService::class.java))
     }

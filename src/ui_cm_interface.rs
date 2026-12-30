@@ -238,17 +238,7 @@ impl<T: InvokeUiCM> ConnectionManager<T> {
         #[cfg(not(any(target_os = "ios")))] tx: mpsc::UnboundedSender<Data>,
     ) {
         #[cfg(not(any(target_os = "ios")))]
-        if !authorized
-            && crate::common::netfusion_refuses_request(
-                CLIENTS
-                    .read()
-                    .unwrap()
-                    .values()
-                    .filter(|c| c.authorized && !c.disconnected)
-                    .map(|c| c.peer_id.as_str()),
-                &peer_id,
-            )
-        {
+        if !authorized && other_technician_connected(&CLIENTS.read().unwrap(), &peer_id) {
             tx.send(Data::Close).ok();
             return;
         }
@@ -379,8 +369,39 @@ pub fn get_click_time() -> i64 {
 
 #[inline]
 #[cfg(not(any(target_os = "ios")))]
+fn other_technician_connected(clients: &HashMap<i32, Client>, peer_id: &str) -> bool {
+    crate::common::netfusion_refuses_request(
+        clients
+            .values()
+            .filter(|c| c.authorized && !c.disconnected)
+            .map(|c| c.peer_id.as_str()),
+        peer_id,
+    )
+}
+
+#[inline]
+#[cfg(not(any(target_os = "ios")))]
 pub fn authorize(id: i32) {
-    if let Some(client) = CLIENTS.write().unwrap().get_mut(&id) {
+    let mut clients = CLIENTS.write().unwrap();
+    // NetFusion Remote: In der Kunden-App gilt nur ein Techniker. Anfragen anderer Nummern, die beim
+    // Annehmen schon offen waren, enden damit.
+    if crate::common::is_netfusion_android_customer() {
+        let Some(peer_id) = clients.get(&id).map(|c| c.peer_id.clone()) else {
+            return;
+        };
+        if other_technician_connected(&clients, &peer_id) {
+            if let Some(client) = clients.get(&id) {
+                allow_err!(client.tx.send(Data::Close));
+            }
+            return;
+        }
+        for other in clients.values() {
+            if !other.authorized && !other.disconnected && other.peer_id != peer_id {
+                allow_err!(other.tx.send(Data::Close));
+            }
+        }
+    }
+    if let Some(client) = clients.get_mut(&id) {
         client.authorized = true;
         allow_err!(client.tx.send(Data::Authorize));
     };
@@ -1867,6 +1888,71 @@ mod tests {
     use base::message_proto::{FileDirectory, Message};
     use hbb_common::tokio::{runtime::Runtime, sync::mpsc::unbounded_channel};
     use std::fs;
+
+    // NetFusion Remote: Mit dem Annehmen enden in der Kunden-App alle offenen Anfragen anderer
+    // Nummern, und eine zweite Nummer lässt sich nicht dazunehmen. Eigener Prozess wegen der Rolle.
+    #[test]
+    #[cfg(not(any(target_os = "ios")))]
+    fn kunden_app_nimmt_nur_einen_techniker_an() {
+        const CHILD: &str = "NF_TEST_EIN_TECHNIKER";
+        if std::env::var_os(CHILD).is_none() {
+            let name = "ui_cm_interface::tests::kunden_app_nimmt_nur_einen_techniker_an";
+            return crate::common::netfusion_tests::run_as_child(CHILD, name);
+        }
+        let request = |id: i32, peer_id: &str| {
+            let (tx, rx) = unbounded_channel();
+            let client = Client {
+                id,
+                authorized: false,
+                disconnected: false,
+                is_file_transfer: false,
+                is_view_camera: false,
+                is_terminal: false,
+                port_forward: String::new(),
+                name: String::new(),
+                avatar: String::new(),
+                peer_id: peer_id.to_owned(),
+                keyboard: false,
+                clipboard: false,
+                audio: false,
+                file: false,
+                restart: false,
+                recording: false,
+                block_input: false,
+                privacy_mode: false,
+                from_switch: false,
+                in_voice_call: false,
+                incoming_voice_call: false,
+                tx,
+            };
+            CLIENTS.write().unwrap().insert(id, client);
+            rx
+        };
+        let accepted = |id: i32| CLIENTS.read().unwrap()[&id].authorized;
+
+        // Ohne die Rolle des Kunden bleibt alles wie im Original
+        let (mut a, mut b) = (request(1, "111"), request(2, "222"));
+        authorize(1);
+        authorize(2);
+        assert!(matches!(a.try_recv(), Ok(Data::Authorize)));
+        assert!(matches!(b.try_recv(), Ok(Data::Authorize)));
+
+        crate::common::apply_netfusion_android_role(false);
+        CLIENTS.write().unwrap().clear();
+        let (mut a, mut b) = (request(1, "111"), request(2, "222"));
+        let mut files = request(3, "111");
+        authorize(1);
+        assert!(matches!(a.try_recv(), Ok(Data::Authorize)));
+        assert!(matches!(b.try_recv(), Ok(Data::Close)));
+        assert!(files.try_recv().is_err());
+        authorize(2);
+        assert!(!accepted(2));
+        assert!(matches!(b.try_recv(), Ok(Data::Close)));
+        // Derselbe Techniker darf zusätzlich Dateien übertragen
+        authorize(3);
+        assert!(accepted(1) && accepted(3));
+        assert!(matches!(files.try_recv(), Ok(Data::Authorize)));
+    }
 
     #[test]
     #[cfg(not(any(target_os = "ios")))]
