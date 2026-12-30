@@ -11,6 +11,7 @@ import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/pages/server_page.dart';
 import 'package:flutter_hbb/generated_bridge.dart';
+import 'package:flutter_hbb/mobile/pages/server_page.dart' as mobil;
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/server_model.dart';
 import 'package:flutter_hbb/netfusion/nf_ausweis.dart';
@@ -19,20 +20,27 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 
+// Texte aus der Sprachdatei, damit der Test die echten Längen prüft
+String _deutsch(String name) => RegExp('\\("$name", "([^"]+)"\\)')
+    .firstMatch(File('../src/lang/de.rs').readAsStringSync())!
+    .group(1)!;
+
 class _Binding extends Fake implements RustdeskImpl {
   final gemerkt = <String>[];
 
   @override
   String translate(
           {required String name, required String locale, dynamic hint}) =>
-      const {
+      {
         'Permissions': 'Berechtigungen',
         'Connected': 'Verbunden',
         'Disconnect': 'Verbindung trennen',
         'Accept': 'Akzeptieren',
         'Cancel': 'Abbrechen',
         'Accept and Elevate': 'Akzeptieren und Rechte erhöhen',
-        'Request access to your device': 'Zugriff auf Ihr Gerät angefragt',
+        'Request access to your device': _deutsch(name),
+        'nf_unverified': _deutsch(name),
+        'nf_unverified_tip': _deutsch(name),
       }[name] ??
       name;
 
@@ -163,6 +171,15 @@ void main() {
             pause: Duration.zero),
         isNull);
     expect(anfragen.length, 1);
+    // Die Bremse sagt nichts über den Ausweis: später gilt er wieder
+    expect(
+        await nfProfil('nf-ausweis:${_token('g')}', _id,
+            client: server((_) => http.Response('{}', 429)),
+            pause: Duration.zero),
+        isNull);
+    await Future<void>.delayed(Duration.zero);
+    expect(await nfProfil('nf-ausweis:${_token('g')}', _id, client: server(gut)),
+        isNotNull);
     var n = 0;
     expect(
         (await nfProfil('nf-ausweis:${_token('c')}', _id,
@@ -187,80 +204,150 @@ void main() {
     expect(
         urlLinkToCmdArgs(
             Uri.parse('netfusion-remote://connect/987654321?nf-ausweis=x')),
-        ['--connect', '987654321']);
+        ['--connect', '987654321', '--nf-ausweis', 'x']);
+    // Ungültig löscht den Ausweis der letzten Verbindung
+    nfAusweisMerken('987654321', t);
+    nfAusweisMerken('987654321', 'keiner');
+    expect(binding.gemerkt,
+        ['987654321 nf-ausweis $t', '987654321 nf-ausweis ']);
   });
 
   final fotos = Platform.environment['NF_FOTOS'];
-  for (final (name, mitAusweis, angenommen) in [
-    ('neutral', false, true),
-    ('angefragt', true, false),
-    ('verbunden', true, true),
+
+  Future<void> zeige(WidgetTester tester, String name, Size groesse,
+      Widget Function() inhalt,
+      {double schrift = 1}) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = groesse;
+    addTearDown(tester.view.reset);
+    final rand = GlobalKey();
+    await tester.pumpWidget(MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: MyTheme.lightTheme,
+      home: MediaQuery(
+        data: MediaQueryData(
+            size: groesse, textScaler: TextScaler.linear(schrift)),
+        child: ChangeNotifierProvider.value(
+          value: gFFI.serverModel,
+          child: RepaintBoundary(key: rand, child: Scaffold(body: inhalt())),
+        ),
+      ),
+    ));
+    await tester.pump();
+    await tester.runAsync(() async {
+      for (final e in find.byType(Image).evaluate().toList()) {
+        await precacheImage((e.widget as Image).image, e);
+      }
+    });
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    if (fotos == null) return;
+    await tester.runAsync(() async {
+      final bild = await (rand.currentContext!.findRenderObject()
+              as RenderRepaintBoundary)
+          .toImage(pixelRatio: 2);
+      final d = await bild.toByteData(format: ui.ImageByteFormat.png);
+      File('$fotos/$name.png')
+        ..createSync(recursive: true)
+        ..writeAsBytesSync(d!.buffer.asUint8List());
+    });
+  }
+
+  Widget fenster(Client client) => Padding(
+      padding: const EdgeInsets.only(top: kDesktopRemoteTabBarHeight),
+      child: buildConnectionCard(client));
+
+  final lang = {
+    'name': 'Maximiliane-Alexandra Mustermann-Beispi',
+    'role': 'Leitung Technik und Kundenbetreuung Süd',
+    'company': 'Mustermann und Beispiel Gesellschaft für Informationstechnik mbH',
+    'street': 'Straße des siebzehnten Beispielmonats 123a, Hinterhaus',
+    'city': '12345 Musterstadt-Oberbeispielhausen',
+    'phone': '+49 2931 000000 und +49 170 0000000',
+    'email': 'eine.sehr.lange.adresse.fuer.den.kundendienst@beispiel.example.com',
+    'website': 'www.eine-sehr-lange-webseite-fuer-tests.example.com',
+  };
+  final lader = <String, Future<NfProfil?> Function(String)>{
+    'gut': (t) => nfProfil(t, _id, client: server(gut)),
+    'lang': (t) => nfProfil(t, _id,
+        client: server((_) => http.Response.bytes(
+            utf8.encode(jsonEncode({...profil, ...lang})), 200))),
+  };
+
+  var nr = 0;
+  Future<Client> gegenseite(WidgetTester tester, String? art,
+      {bool angenommen = true, bool datei = false}) async {
+    // Jeder Fall mit eigenem Ausweis, das Ergebnis wird je Ausweis gemerkt
+    final avatar = 'nf-ausweis:${'${nr++}'.padLeft(43, 'z')}';
+    if (art != null) await tester.runAsync(() => lader[art]!(avatar));
+    return Client(1, angenommen, datei, false, 'Jörg, NetFusion Systems',
+        '73017653', true, true, true)
+      ..avatar = art == null ? 'https://example.com/fremd.png' : avatar;
+  }
+
+  final hoch = kConnectionManagerWindowSizeClosedChat;
+  const niedrig = Size(300, 490);
+  for (final (name, art, groesse, angenommen, datei, schrift) in [
+    ('fremd-angefragt', null, hoch, false, false, 1.0),
+    ('fremd-verbunden', null, hoch, true, false, 1.0),
+    ('angefragt', 'gut', hoch, false, false, 1.0),
+    ('verbunden', 'gut', hoch, true, false, 1.0),
+    ('dateien', 'gut', hoch, true, true, 1.0),
+    ('niedrig-angefragt', 'gut', niedrig, false, false, 1.0),
+    ('niedrig-fremd', null, niedrig, false, false, 1.0),
+    ('lange-texte', 'lang', niedrig, true, false, 1.0),
+    ('grosse-schrift', 'lang', niedrig, false, false, 1.5),
   ]) {
     testWidgets('Fenster $name', (tester) async {
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = kConnectionManagerWindowSizeClosedChat;
-      addTearDown(tester.view.reset);
-      final token = _token(angenommen ? 'e' : 'f');
-      if (mitAusweis) {
-        await tester.runAsync(
-            () => nfProfil('nf-ausweis:$token', _id, client: server(gut)));
-      }
-      final client = Client(1, angenommen, false, false, 'Fremder Name',
-          '73017653', true, true, true)
-        ..avatar =
-            mitAusweis ? 'nf-ausweis:$token' : 'https://example.com/fremd.png';
       gFFI.serverModel.setShowElevation(true);
-      final rand = GlobalKey();
-      await tester.pumpWidget(MaterialApp(
-        debugShowCheckedModeBanner: false,
-        theme: MyTheme.lightTheme,
-        home: ChangeNotifierProvider.value(
-          value: gFFI.serverModel,
-          child: RepaintBoundary(
-            key: rand,
-            child: Scaffold(
-                body: Padding(
-                    padding: const EdgeInsets.only(
-                        top: kDesktopRemoteTabBarHeight),
-                    child: buildConnectionCard(client))),
-          ),
-        ),
-      ));
-      await tester.pump();
-      if (mitAusweis) {
-        await tester.runAsync(() async {
-          for (final e in find.byType(Image).evaluate()) {
-            await precacheImage((e.widget as Image).image, e);
-          }
-        });
-        await tester.pump();
-      }
-      expect(tester.takeException(), isNull);
-      expect(find.text('Erika Muster'),
-          mitAusweis ? findsOneWidget : findsNothing);
-      expect(find.text('Fremder Name'),
-          mitAusweis ? findsNothing : findsOneWidget);
-      expect(find.byType(NfFirma), mitAusweis ? findsOneWidget : findsNothing);
-      expect(find.byType(Image), findsNWidgets(mitAusweis ? 2 : 0));
-      final knopf = find.text(angenommen ? 'Verbindung trennen' : 'Akzeptieren');
-      expect(tester.getBottomLeft(knopf).dy,
-          lessThan(kConnectionManagerWindowSizeClosedChat.height));
-      if (mitAusweis) {
-        expect(tester.getBottomLeft(find.byType(NfFirma)).dy,
-            lessThan(tester.getTopLeft(knopf).dy));
-      }
-      if (fotos != null) {
-        await tester.runAsync(() async {
-          final bild = await (rand.currentContext!.findRenderObject()
-                  as RenderRepaintBoundary)
-              .toImage(pixelRatio: 2);
-          final d = await bild.toByteData(format: ui.ImageByteFormat.png);
-          File('$fotos/$name.png')
-            ..createSync(recursive: true)
-            ..writeAsBytesSync(d!.buffer.asUint8List());
-        });
+      final client = await gegenseite(tester, art,
+          angenommen: angenommen, datei: datei);
+      await zeige(tester, name, groesse, () => fenster(client),
+          schrift: schrift);
+      final bestaetigt = art != null;
+      expect(find.byType(NfFirma), bestaetigt ? findsOneWidget : findsNothing);
+      expect(find.text(_deutsch('nf_unverified')),
+          bestaetigt ? findsNothing : findsOneWidget);
+      expect(find.text('Jörg, NetFusion Systems'),
+          bestaetigt ? findsNothing : findsOneWidget);
+      expect(find.byType(Image), findsNWidgets(bestaetigt ? 2 : 0));
+      for (final text in angenommen
+          ? ['Verbindung trennen']
+          : ['Akzeptieren', 'Abbrechen']) {
+        expect(find.text(text).hitTestable(), findsOneWidget, reason: text);
       }
       await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  testWidgets('Mit Sprachanruf bleibt „Trennen“ erreichbar', (tester) async {
+    gFFI.serverModel.setShowElevation(true);
+    final client = await gegenseite(tester, 'gut')
+      ..inVoiceCall = true
+      ..incomingVoiceCall = true;
+    await zeige(tester, 'sprachanruf', niedrig, () => fenster(client));
+    expect(find.text('Verbindung trennen').hitTestable(), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Solange geprüft wird, steht das da', (tester) async {
+    await zeige(tester, 'prueft', hoch,
+        () => const NfHerkunft(profil: null, prueft: true));
+    expect(find.text('nf_checking'), findsOneWidget);
+    expect(find.text(_deutsch('nf_unverified')), findsNothing);
+  });
+
+  for (final art in [null, 'gut', 'lang']) {
+    testWidgets('Handy, ${art ?? 'fremd'}', (tester) async {
+      final client = await gegenseite(tester, art);
+      await zeige(
+          tester,
+          'handy-${art ?? 'fremd'}',
+          const Size(340, 480),
+          () => SingleChildScrollView(child: mobil.ClientInfo(client)));
+      expect(find.byType(NfFirma), art == null ? findsNothing : findsOneWidget);
+      expect(find.text(_deutsch('nf_unverified')),
+          art == null ? findsOneWidget : findsNothing);
     });
   }
 }

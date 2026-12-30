@@ -189,18 +189,20 @@ class _NfTechnikerPageState extends State<NfTechnikerPage>
     final schluessel = _Sitzung.schluessel[id];
     // Ohne Schlüssel bestätigt der Kunde die Verbindung an seinem Bildschirm.
     final methode = schluessel == null ? 'request-approval' : '';
-    // Ohne Ausweis sieht der Kunde die neutrale Anzeige. Daran scheitert keine Fernwartung.
+    if (_inSitzung) return; // zweites Tippen, während der Ausweis geholt wird
+    _inSitzung = true;
+    // Ohne Ausweis sieht der Kunde „Nicht bestätigt“. Daran scheitert keine Fernwartung.
+    String? ausweis;
     try {
       final r = await NfApi.ruf('POST', '/v1/admin/badges',
-          token: _Sitzung.token, body: {'device_id': id});
-      if (nfAusweisGueltig(r['token'])) {
-        bind.mainSetPeerOptionSync(
-            id: id, key: kNfAusweisOption, value: r['token']);
-      }
+          token: _Sitzung.token,
+          body: {'device_id': id},
+          frist: const Duration(seconds: 4));
+      ausweis = r['token'];
     } catch (_) {}
     if (!mounted) return;
+    nfAusweisMerken(id, ausweis);
     final beginn = DateTime.now();
-    _inSitzung = true;
     stateGlobal.isInMainPage = false;
     try {
       await Navigator.push(

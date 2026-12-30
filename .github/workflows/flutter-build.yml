@@ -364,7 +364,7 @@ jobs:
 
       - name: Hinweise und Tastenkürzel testen
         working-directory: flutter
-        run: flutter test --no-pub --reporter expanded --timeout 60s test/netfusion_zugang_test.dart test/netfusion_installation_test.dart test/netfusion_kennwort_test.dart test/netfusion_startseite_test.dart test/netfusion_ausweis_test.dart test/shortcut_model_test.dart
+        run: flutter test --no-pub --reporter expanded --timeout 60s test/netfusion_zugang_test.dart test/netfusion_installation_test.dart test/netfusion_kennwort_test.dart test/netfusion_startseite_test.dart test/netfusion_ausweis_test.dart test/windows_cm_window_position_test.dart test/uri_login_method_test.dart test/shortcut_model_test.dart
         env:
           NF_FOTOS: ${{ github.workspace }}/fotos
 

@@ -369,24 +369,24 @@ Widget buildConnectionCard(Client client) {
       key: ValueKey(client.id),
       children: [
         _CmHeader(client: client),
-        NfMitProfil(
-            avatar: client.avatar,
-            eigeneId: bind.mainGetMyId,
-            builder: (_, profil) => profil == null
-                ? const Offstage()
-                : NfFirma(profil: profil).marginOnly(bottom: 5)),
-        client.type_() == ClientType.file ||
+        // Auf niedrigen Bildschirmen scrollt die Mitte, die Knöpfe bleiben immer sichtbar
+        Expanded(
+            child: SingleChildScrollView(
+                child: Column(children: [
+          NfMitProfil(
+              avatar: client.avatar,
+              eigeneId: bind.mainGetMyId,
+              builder: (_, profil, prueft) =>
+                  NfHerkunft(profil: profil, prueft: prueft)
+                      .marginOnly(bottom: 5)),
+          client.type_() == ClientType.file ||
                 client.type_() == ClientType.portForward ||
                 client.type_() == ClientType.terminal ||
                 client.disconnected
             ? Offstage()
             : _PrivilegeBoard(client: client),
-        Expanded(
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            child: _CmControlPanel(client: client),
-          ),
-        )
+        ]))),
+        _CmControlPanel(client: client),
       ],
     ).paddingSymmetric(vertical: 4.0, horizontal: 8.0),
   );
@@ -465,7 +465,7 @@ class _CmHeaderState extends State<_CmHeader>
     return NfMitProfil(
         avatar: client.avatar,
         eigeneId: bind.mainGetMyId,
-        builder: (_, profil) => _kopf(profil));
+        builder: (_, profil, __) => _kopf(profil));
   }
 
   Widget _kopf(NfProfil? profil) {
@@ -491,21 +491,21 @@ class _CmHeaderState extends State<_CmHeader>
               mainAxisAlignment: MainAxisAlignment.start,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                FittedBox(
-                    child: Text(
+                Text(
                   name,
                   style: TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.bold,
-                    fontSize: 20,
-                    overflow: TextOverflow.ellipsis,
+                    fontSize: 17,
+                    height: 1.3,
                   ),
-                  maxLines: 1,
-                )),
+                  overflow: TextOverflow.ellipsis,
+                  maxLines: 2,
+                ),
                 FittedBox(
                   child: Text(
                     "(${client.peerId})",
-                    style: TextStyle(color: Colors.white, fontSize: 14),
+                    style: TextStyle(color: Colors.white70, fontSize: 13),
                   ),
                 ),
                 if (profil != null && profil.rolle.isNotEmpty)
@@ -553,7 +553,7 @@ class _CmHeaderState extends State<_CmHeader>
                               ? translate("Disconnected")
                               : translate("Connected")
                           : "${translate("Request access to your device")}...",
-                      style: TextStyle(color: Colors.white),
+                      style: TextStyle(color: nfAkzent),
                     ).marginOnly(right: 8.0),
                     if (client.authorized)
                       Obx(
@@ -561,7 +561,7 @@ class _CmHeaderState extends State<_CmHeader>
                           formatDurationToTime(
                             Duration(seconds: _time.value),
                           ),
-                          style: TextStyle(color: Colors.white),
+                          style: TextStyle(color: nfAkzent),
                         ),
                       )
                   ],

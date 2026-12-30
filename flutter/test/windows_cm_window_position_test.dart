@@ -12,6 +12,7 @@ Future<void> expectSidePanelToggle(
   required List<double> workArea,
   required Rect closed,
   required Rect open,
+  double height = 490,
 }) async {
   final messenger = tester.binding.defaultBinaryMessenger;
   const windowChannel = MethodChannel('window_manager');
@@ -50,11 +51,11 @@ Future<void> expectSidePanelToggle(
 
   for (var i = 0; i < 2; i++) {
     setBoundsCalls = 0;
-    await setWindowsCmWindowBounds(const Size(700, 490));
+    await setWindowsCmWindowBounds(Size(700, height));
     expect(setBoundsCalls, 1);
     expect(bounds, open);
     setBoundsCalls = 0;
-    await setWindowsCmWindowBounds(const Size(300, 490));
+    await setWindowsCmWindowBounds(Size(300, height));
     expect(setBoundsCalls, 1);
     expect(bounds, closed);
   }
@@ -71,6 +72,18 @@ void main() {
       workArea: [0.0, 0.0, 1920.0, 1040.0],
       closed: const Rect.fromLTWH(1620, 0, 300, 490),
       open: const Rect.fromLTWH(1220, 0, 700, 490),
+    );
+  });
+
+  testWidgets('CM window stays inside a low work area', (tester) async {
+    await expectSidePanelToggle(
+      tester,
+      scale: 2.0,
+      monitor: [0.0, 0.0, 1920.0, 1080.0],
+      workArea: [0.0, 0.0, 1920.0, 984.0],
+      closed: const Rect.fromLTWH(1320, 0, 600, 984),
+      open: const Rect.fromLTWH(520, 0, 1400, 984),
+      height: 620,
     );
   });
 

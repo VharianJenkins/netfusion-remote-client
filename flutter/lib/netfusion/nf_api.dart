@@ -27,7 +27,9 @@ class NfApi {
       defaultValue: 'https://api.remote.net-fusion.eu');
 
   static Future<dynamic> ruf(String methode, String pfad,
-      {String? token, Object? body}) async {
+      {String? token,
+      Object? body,
+      Duration frist = const Duration(seconds: 15)}) async {
     final client = http.Client();
     try {
       final anfrage = http.Request(methode, Uri.parse('$basis$pfad'));
@@ -38,8 +40,10 @@ class NfApi {
       }
       final http.Response antwort;
       try {
-        antwort = await http.Response.fromStream(await client.send(anfrage))
-            .timeout(const Duration(seconds: 15));
+        antwort = await client
+            .send(anfrage)
+            .then(http.Response.fromStream)
+            .timeout(frist);
       } catch (_) {
         throw NfFehler(
             'NetFusion-Server nicht erreichbar. Bitte Internetverbindung prüfen.');

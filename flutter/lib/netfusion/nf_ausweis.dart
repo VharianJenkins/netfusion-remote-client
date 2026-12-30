@@ -9,6 +9,8 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_hbb/common.dart' show translate;
+import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:http/http.dart' as http;
 
 import 'nf_api.dart';
@@ -21,6 +23,13 @@ final _ausweisForm = RegExp(r'^[0-9A-Za-z_-]{43}$');
 bool nfAusweisGueltig(String? token) =>
     token != null && _ausweisForm.hasMatch(token);
 
+/// Der Sitzungsprozess liest den Ausweis beim Anmelden aus den Einstellungen des Geräts. Ohne
+/// gültigen Ausweis wird der der letzten Verbindung gelöscht.
+void nfAusweisMerken(String id, String? token) => bind.mainSetPeerOptionSync(
+    id: id,
+    key: kNfAusweisOption,
+    value: nfAusweisGueltig(token) ? token! : '');
+
 class NfProfil {
   NfProfil(Map<String, dynamic> d)
       : name = _text(d['name']),
@@ -30,14 +39,13 @@ class NfProfil {
             .where((t) => t.isNotEmpty)
             .join(', '),
         telefon = _text(d['phone']),
-        internet = [_text(d['email']), _text(d['website'])]
-            .where((t) => t.isNotEmpty)
-            .join(' · '),
+        email = _text(d['email']),
+        webseite = _text(d['website']),
         foto = _bild(d['photo']),
         logo = _bild(d['logo']),
         logoHell = d['logo_light'] == true;
 
-  final String name, rolle, firma, adresse, telefon, internet;
+  final String name, rolle, firma, adresse, telefon, email, webseite;
   final Uint8List? foto, logo;
 
   /// Logo mit dunkler Schrift, braucht hellen Grund
@@ -61,7 +69,7 @@ final _profile = <String, Future<NfProfil?>>{};
 /// gemeinsam nur einmal; ein Netzfehler wird nicht behalten.
 Future<NfProfil?> nfProfil(String avatar, Future<String> Function() eigeneId,
     {http.Client Function() client = http.Client.new,
-    Duration pause = const Duration(seconds: 3)}) {
+    Duration pause = const Duration(seconds: 2)}) {
   if (!avatar.startsWith(kNfAusweisPraefix)) return Future.value(null);
   final token = avatar.substring(kNfAusweisPraefix.length);
   if (!nfAusweisGueltig(token)) return Future.value(null);
@@ -75,13 +83,13 @@ Future<NfProfil?> nfProfil(String avatar, Future<String> Function() eigeneId,
                 headers: {'Content-Type': 'application/json'},
                 body:
                     jsonEncode({'token': token, 'device_id': await eigeneId()}))
-            .timeout(const Duration(seconds: 10));
+            .timeout(const Duration(seconds: 5));
         if (antwort.statusCode == 200) {
           final profil = NfProfil(jsonDecode(utf8.decode(antwort.bodyBytes)));
           return profil.name.isEmpty ? null : profil;
         }
-        // Abgelehnt: Wiederholen ändert nichts
-        if (antwort.statusCode < 500) return null;
+        // Abgelehnt: Wiederholen ändert nichts. Die Bremse (429) sagt nichts über den Ausweis.
+        if (const {404, 422}.contains(antwort.statusCode)) return null;
       } catch (e) {
         debugPrint('Technikerprofil nicht geladen: ${e.runtimeType}');
       } finally {
@@ -93,7 +101,8 @@ Future<NfProfil?> nfProfil(String avatar, Future<String> Function() eigeneId,
   }();
 }
 
-/// Baut `builder` neu, sobald das Profil da ist. Bis dahin und ohne Ausweis ist es null.
+/// Baut `builder` neu, sobald das Profil da ist. Bis dahin und ohne Ausweis ist es null;
+/// `prueft` unterscheidet beides.
 class NfMitProfil extends StatefulWidget {
   const NfMitProfil(
       {super.key,
@@ -103,7 +112,7 @@ class NfMitProfil extends StatefulWidget {
 
   final String avatar;
   final Future<String> Function() eigeneId;
-  final Widget Function(BuildContext, NfProfil?) builder;
+  final Widget Function(BuildContext, NfProfil?, bool prueft) builder;
 
   @override
   State<NfMitProfil> createState() => _NfMitProfilState();
@@ -122,7 +131,8 @@ class _NfMitProfilState extends State<NfMitProfil> {
 
   @override
   Widget build(BuildContext context) => FutureBuilder<NfProfil?>(
-      future: _laden, builder: (c, s) => widget.builder(c, s.data));
+      future: _laden, builder: (c, s) => widget.builder(
+          c, s.data, s.connectionState != ConnectionState.done));
 }
 
 // Farben und Maße wie in der Vorschau der Techniker-Konsole (console/ui/app.css)
@@ -170,6 +180,43 @@ class NfFoto extends StatelessWidget {
   }
 }
 
+/// Unter dem Kopf: die Firma, oder die Warnung, dass niemand die Gegenseite bestätigt hat.
+class NfHerkunft extends StatelessWidget {
+  const NfHerkunft({super.key, required this.profil, required this.prueft});
+
+  final NfProfil? profil;
+  final bool prueft;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = profil;
+    if (p != null) return NfFirma(profil: p);
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.symmetric(horizontal: 5),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+          color: prueft ? const Color(0xFFEEF2F7) : const Color(0xFFFEF3C7),
+          borderRadius: BorderRadius.circular(10)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(translate(prueft ? 'nf_checking' : 'nf_unverified'),
+              style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF0B1220))),
+          if (!prueft)
+            Text(translate('nf_unverified_tip'),
+                style: const TextStyle(
+                    fontSize: 12, height: 1.4, color: Color(0xFF451A03))),
+        ],
+      ),
+    );
+  }
+}
+
 /// Logo und Firmendaten, unter dem Kopf des Verbindungsfensters.
 class NfFirma extends StatelessWidget {
   const NfFirma({super.key, required this.profil});
@@ -207,16 +254,21 @@ class NfFirma extends StatelessWidget {
                   errorBuilder: (_, __, ___) => const SizedBox.shrink()),
             ),
           Text(p.firma,
-              maxLines: 1,
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
                   color: hell ? const Color(0xFF0B1220) : Colors.white)),
-          for (final zeile in [p.adresse, p.telefon, p.internet])
+          for (final zeile in [
+            p.adresse,
+            p.telefon,
+            p.email,
+            p.webseite
+          ])
             if (zeile.isNotEmpty)
               Text(zeile,
-                  maxLines: 1, overflow: TextOverflow.ellipsis, style: text),
+                  maxLines: 2, overflow: TextOverflow.ellipsis, style: text),
         ],
       ),
     );

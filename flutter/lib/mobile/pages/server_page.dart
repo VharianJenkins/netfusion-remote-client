@@ -906,9 +906,9 @@ class ClientInfo extends StatelessWidget {
   Widget build(BuildContext context) => NfMitProfil(
       avatar: client.avatar,
       eigeneId: bind.mainGetMyId,
-      builder: (_, profil) => _inhalt(profil));
+      builder: (_, profil, prueft) => _inhalt(profil, prueft));
 
-  Widget _inhalt(NfProfil? profil) {
+  Widget _inhalt(NfProfil? profil, bool prueft) {
     final name = profil?.name ?? client.name;
     return Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
@@ -936,10 +936,9 @@ class ClientInfo extends StatelessWidget {
                   ]))
             ],
           ),
-          if (profil != null)
-            Padding(
-                padding: const EdgeInsets.only(top: 10),
-                child: NfFirma(profil: profil)),
+          Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: NfHerkunft(profil: profil, prueft: prueft)),
         ]));
   }
 }

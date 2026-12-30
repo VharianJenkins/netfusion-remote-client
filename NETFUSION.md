@@ -92,7 +92,8 @@ der **AGPL-3.0**; der vollständige Quellcode aller Änderungen liegt in diesem 
 
 - Verbindungsfenster mit Foto, Logo und Firmendaten des Technikers (`nf_ausweis.dart`). Die Konsole
   übergibt mit `--nf-ausweis` einen Ausweis, der nur für dieses eine Gerät gilt; der Client des
-  Kunden löst ihn beim eigenen Server ein. Bilder oder Adressen der Gegenseite zeigt er nie an.
+  Kunden löst ihn beim eigenen Server ein. Bilder oder Adressen der Gegenseite
+  zeigt er nie an, ohne gültigen Ausweis steht dort „Nicht bestätigt“.
 
 ## Android-Build
 

@@ -312,6 +312,9 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("nf_other_server_tip", "Connections through another server are blocked. Please enter only the ID of the device."),
         ("nf_screen_tip", "The screen is not recorded as video. The technician can save individual screenshots."),
         ("nf_port_forward_update_tip", "Port forwarding needs a newer version on the device. Please update NetFusion Remote there."),
+        ("nf_checking", "Checking …"),
+        ("nf_unverified", "Not confirmed"),
+        ("nf_unverified_tip", "We could not check who is connecting. The name was entered by the other side. If you do not know this person, decline or disconnect."),
         ("Diese Portweiterleitung wird nicht mehr unterstützt. Bitte NetFusion Remote auf diesem PC aktualisieren.", "This port forwarding is no longer supported. Please update NetFusion Remote on this PC."),
     ].iter().cloned().collect();
 }

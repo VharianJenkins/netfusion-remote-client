@@ -614,7 +614,8 @@ class ServerModel with ChangeNotifier {
   void _addTab(Client client) {
     tabController.add(TabInfo(
         key: client.id.toString(),
-        label: client.name,
+        // Den Namen schickt die Gegenseite, geprüft steht er im Fenster selbst
+        label: client.peerId,
         closable: false,
         onTap: () {},
         page: desktop.buildConnectionCard(client)));

@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:window_size/window_size.dart' as window_size;
@@ -16,7 +18,10 @@ Future<void> setWindowsCmWindowBounds(Size size) async {
   }
 
   // Keep monitor coordinates and window dimensions in physical pixels.
-  final scaledSize = size * window.scaleFactor;
+  // The buttons sit at the bottom, so the window must not be taller than the work area.
+  final wanted = size * window.scaleFactor;
+  final scaledSize =
+      Size(wanted.width, min(wanted.height, screen.visibleFrame.height));
   await windowManager.setBounds(
     Rect.fromLTWH(
       screen.visibleFrame.right - scaledSize.width,

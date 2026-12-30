@@ -2316,10 +2316,7 @@ bool handleUriLink({List<String>? cmdArgs, Uri? uri, String? uriString}) {
   }
   if (type != null && id != null) {
     // Der Sitzungsprozess liest den Ausweis beim Anmelden aus den Einstellungen des Geräts
-    if (nfAusweisGueltig(ausweis)) {
-      bind.mainSetPeerOptionSync(
-          id: id, key: kNfAusweisOption, value: ausweis!);
-    }
+    if (ausweis != null) nfAusweisMerken(id, ausweis);
     switch (type) {
       case UriLinkType.remoteDesktop:
         Future.delayed(Duration.zero, () {
@@ -2510,7 +2507,7 @@ List<String>? urlLinkToCmdArgs(Uri uri) {
     if (password != null) args.addAll(['--password', password]);
     if (requestApproval) args.add('--request-approval');
     final ausweis = param[kNfAusweisOption];
-    if (nfAusweisGueltig(ausweis)) args.addAll(['--nf-ausweis', ausweis!]);
+    if (ausweis != null) args.addAll(['--nf-ausweis', ausweis]);
     String? switch_uuid = param["switch_uuid"];
     if (switch_uuid != null) args.addAll(['--switch_uuid', switch_uuid]);
     if (param["relay"] != null) args.add("--relay");

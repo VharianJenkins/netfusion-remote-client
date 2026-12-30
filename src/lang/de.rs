@@ -393,7 +393,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("One-time Password", "Einmalpasswort"),
         ("Use one-time password", "Einmalpasswort verwenden"),
         ("One-time password length", "Länge des Einmalpassworts"),
-        ("Request access to your device", "Zugriff auf Ihr Gerät anfordern"),
+        ("Request access to your device", "Möchte auf Ihr Gerät zugreifen"),
         ("Hide connection management window", "Fenster zur Verwaltung der Verbindung verstecken"),
         ("hide_cm_tip", "Dies ist nur möglich, wenn der Zugriff über ein permanentes Passwort erfolgt."),
         ("wayland_experiment_tip", "Die Unterstützung von Wayland ist nur experimentell. Bitte nutzen Sie X11, wenn Sie einen unbeaufsichtigten Zugriff benötigen."),
@@ -850,6 +850,9 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("nf_other_server_tip", "Verbindungen über einen anderen Server sind gesperrt. Bitte nur die Nummer des Geräts eingeben."),
         ("nf_screen_tip", "Der Bildschirm wird nicht als Video aufgezeichnet. Der Techniker kann einzelne Bildschirmfotos speichern."),
         ("nf_port_forward_update_tip", "Die Portweiterleitung braucht auf dem Gerät eine neuere Version. Bitte NetFusion Remote dort aktualisieren."),
+        ("nf_checking", "Wird geprüft …"),
+        ("nf_unverified", "Nicht bestätigt"),
+        ("nf_unverified_tip", "Wir konnten nicht prüfen, wer sich verbindet. Den Namen hat die Gegenseite selbst angegeben. Kennen Sie die Person nicht, lehnen Sie ab oder trennen Sie die Verbindung."),
         ("Diese Portweiterleitung wird nicht mehr unterstützt. Bitte NetFusion Remote auf diesem PC aktualisieren.", "Diese Portweiterleitung wird nicht mehr unterstützt. Bitte NetFusion Remote auf diesem PC aktualisieren."),
     ].iter().cloned().collect();
 }

@@ -850,6 +850,9 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("nf_other_server_tip", ""),
         ("nf_screen_tip", ""),
         ("nf_port_forward_update_tip", ""),
+        ("nf_checking", ""),
+        ("nf_unverified", ""),
+        ("nf_unverified_tip", ""),
         ("Diese Portweiterleitung wird nicht mehr unterstützt. Bitte NetFusion Remote auf diesem PC aktualisieren.", ""),
     ].iter().cloned().collect();
 }
