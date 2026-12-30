@@ -851,6 +851,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("nf_screen_tip", "Der Bildschirm wird nicht als Video aufgezeichnet. Der Techniker kann einzelne Bildschirmfotos speichern."),
         ("nf_port_forward_update_tip", "Die Portweiterleitung braucht auf dem Gerät eine neuere Version. Bitte NetFusion Remote dort aktualisieren."),
         ("nf_checking", "Wird geprüft …"),
+        ("nf_no_id", "Nummer unbekannt"),
         ("nf_unverified", "Nicht bestätigt"),
         ("nf_unverified_tip", "Wir konnten nicht prüfen, wer sich verbindet. Den Namen hat die Gegenseite selbst angegeben. Kennen Sie die Person nicht, lehnen Sie ab oder trennen Sie die Verbindung."),
         ("Diese Portweiterleitung wird nicht mehr unterstützt. Bitte NetFusion Remote auf diesem PC aktualisieren.", "Diese Portweiterleitung wird nicht mehr unterstützt. Bitte NetFusion Remote auf diesem PC aktualisieren."),

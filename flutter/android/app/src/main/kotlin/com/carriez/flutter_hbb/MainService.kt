@@ -930,7 +930,7 @@ class MainService : Service() {
             .setOngoing(false)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setContentTitle(translate("Do you accept?"))
-            .setContentText("$type:$username-$peerId")
+            .setContentText(type) // Name und Nummer wählt die Gegenseite selbst
             // .setStyle(MediaStyle().setShowActionsInCompactView(0, 1))
             // .addAction(R.drawable.check_blue, "check", genLoginRequestPendingIntent(true))
             // .addAction(R.drawable.close_red, "close", genLoginRequestPendingIntent(false))
@@ -949,7 +949,7 @@ class MainService : Service() {
             .setOngoing(false)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setContentTitle("$type ${translate("Established")}")
-            .setContentText("$username - $peerId")
+            .setContentText("") // Name und Nummer wählt die Gegenseite selbst
             .build()
         notificationManager.notify(getClientNotifyID(clientID), notification)
     }
@@ -964,7 +964,7 @@ class MainService : Service() {
             .setOngoing(false)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setContentTitle(translate("Do you accept?"))
-            .setContentText("$type:$username-$peerId")
+            .setContentText(type) // Name und Nummer wählt die Gegenseite selbst
             .build()
         notificationManager.notify(getClientNotifyID(clientID), notification)
     }

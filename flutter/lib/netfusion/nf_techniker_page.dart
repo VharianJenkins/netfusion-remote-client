@@ -202,6 +202,10 @@ class _NfTechnikerPageState extends State<NfTechnikerPage>
     } catch (_) {}
     if (!mounted) return;
     nfAusweisMerken(id, ausweis);
+    if (!nfAusweisGueltig(ausweis)) {
+      showToast('Der Kunde sieht „Nicht bestätigt“ statt Ihres Profils',
+          timeout: const Duration(seconds: 6));
+    }
     final beginn = DateTime.now();
     stateGlobal.isInMainPage = false;
     try {
@@ -215,6 +219,7 @@ class _NfTechnikerPageState extends State<NfTechnikerPage>
         ),
       );
     } finally {
+      nfAusweisMerken(id, null); // nach der Sitzung nicht liegen lassen
       _inSitzung = false;
       stateGlobal.isInMainPage = true;
     }

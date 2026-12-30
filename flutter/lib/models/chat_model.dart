@@ -464,7 +464,7 @@ class ChatModel with ChangeNotifier {
           mobileUpdateUnreadSum();
         }
       }
-      chatUser = ChatUser(id: client.peerId, firstName: client.name);
+      chatUser = ChatUser(id: client.peerId, firstName: client.nummer);
     }
     insertMessage(messagekey,
         ChatMessage(text: text, user: chatUser, createdAt: DateTime.now()));

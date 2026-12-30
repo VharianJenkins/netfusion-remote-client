@@ -63,17 +63,21 @@ class NfProfil {
   }
 }
 
-final _profile = <String, Future<NfProfil?>>{};
+final _profile = <(String, int), Future<NfProfil?>>{};
 
 /// Profil zum mitgeschickten Ausweis, null ohne gültigen Ausweis. Kopf und Firmenkarte fragen
-/// gemeinsam nur einmal; ein Netzfehler wird nicht behalten.
+/// gemeinsam nur einmal; ein Netzfehler wird nicht behalten. Jede neue Verbindung wird neu geprüft,
+/// sonst bliebe ein entzogener oder abgelaufener Ausweis auf diesem Gerät gültig.
 Future<NfProfil?> nfProfil(String avatar, Future<String> Function() eigeneId,
-    {http.Client Function() client = http.Client.new,
+    {int verbindung = 0,
+    http.Client Function() client = http.Client.new,
     Duration pause = const Duration(seconds: 2)}) {
   if (!avatar.startsWith(kNfAusweisPraefix)) return Future.value(null);
   final token = avatar.substring(kNfAusweisPraefix.length);
   if (!nfAusweisGueltig(token)) return Future.value(null);
-  return _profile[token] ??= () async {
+  final schluessel = (token, verbindung);
+  _profile.removeWhere((k, _) => k.$1 == token && k != schluessel);
+  return _profile[schluessel] ??= () async {
     for (var versuch = 0; versuch < 3; versuch++) {
       if (versuch > 0) await Future.delayed(pause);
       final c = client();
@@ -96,7 +100,7 @@ Future<NfProfil?> nfProfil(String avatar, Future<String> Function() eigeneId,
         c.close();
       }
     }
-    _profile.remove(token);
+    _profile.remove(schluessel);
     return null;
   }();
 }
@@ -107,10 +111,14 @@ class NfMitProfil extends StatefulWidget {
   const NfMitProfil(
       {super.key,
       required this.avatar,
+      required this.verbindung,
       required this.eigeneId,
       required this.builder});
 
   final String avatar;
+
+  /// Nummer der Verbindung auf diesem Gerät
+  final int verbindung;
   final Future<String> Function() eigeneId;
   final Widget Function(BuildContext, NfProfil?, bool prueft) builder;
 
@@ -119,13 +127,16 @@ class NfMitProfil extends StatefulWidget {
 }
 
 class _NfMitProfilState extends State<NfMitProfil> {
-  late Future<NfProfil?> _laden = nfProfil(widget.avatar, widget.eigeneId);
+  late Future<NfProfil?> _laden = _hole();
+
+  Future<NfProfil?> _hole() =>
+      nfProfil(widget.avatar, widget.eigeneId, verbindung: widget.verbindung);
 
   @override
   void didUpdateWidget(NfMitProfil alt) {
     super.didUpdateWidget(alt);
-    if (alt.avatar != widget.avatar) {
-      _laden = nfProfil(widget.avatar, widget.eigeneId);
+    if (alt.avatar != widget.avatar || alt.verbindung != widget.verbindung) {
+      _laden = _hole();
     }
   }
 

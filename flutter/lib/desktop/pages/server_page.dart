@@ -141,7 +141,7 @@ class ConnectionManagerState extends State<ConnectionManager>
               gFFI.chatModel.showChatPage(MessageKey(client.peerId, client.id));
             });
           }
-          windowManager.setTitle(getWindowNameWithId(client.peerId));
+          windowManager.setTitle(getWindowNameWithId(client.nummer));
           gFFI.cmFileModel.updateCurrentClientId(client.id);
         }
       }
@@ -374,7 +374,7 @@ Widget buildConnectionCard(Client client) {
             child: SingleChildScrollView(
                 child: Column(children: [
           NfMitProfil(
-              avatar: client.avatar,
+              avatar: client.avatar, verbindung: client.id,
               eigeneId: bind.mainGetMyId,
               builder: (_, profil, prueft) =>
                   NfHerkunft(profil: profil, prueft: prueft)
@@ -463,7 +463,7 @@ class _CmHeaderState extends State<_CmHeader>
   Widget build(BuildContext context) {
     super.build(context);
     return NfMitProfil(
-        avatar: client.avatar,
+        avatar: client.avatar, verbindung: client.id,
         eigeneId: bind.mainGetMyId,
         builder: (_, profil, __) => _kopf(profil));
   }
@@ -504,7 +504,7 @@ class _CmHeaderState extends State<_CmHeader>
                 ),
                 FittedBox(
                   child: Text(
-                    "(${client.peerId})",
+                    "(${client.nummer})",
                     style: TextStyle(color: Colors.white70, fontSize: 13),
                   ),
                 ),
@@ -946,7 +946,7 @@ class _CmControlPanel extends StatelessWidget {
                       color: Colors.white,
                       size: 14,
                     ),
-                    text: "Audio input",
+                    text: "Audio Input",
                     textColor: Colors.white),
               ),
               Expanded(

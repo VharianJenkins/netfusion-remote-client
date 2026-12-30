@@ -904,7 +904,7 @@ class ClientInfo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => NfMitProfil(
-      avatar: client.avatar,
+      avatar: client.avatar, verbindung: client.id,
       eigeneId: bind.mainGetMyId,
       builder: (_, profil, prueft) => _inhalt(profil, prueft));
 
@@ -928,7 +928,7 @@ class ClientInfo extends StatelessWidget {
                     Text(name, style: const TextStyle(fontSize: 18)),
                     if (profil != null && profil.rolle.isNotEmpty)
                       Text(profil.rolle, style: const TextStyle(fontSize: 13)),
-                    Text(client.peerId, style: const TextStyle(fontSize: 10)),
+                    Text(client.nummer, style: const TextStyle(fontSize: 10)),
                     if (client.portForward.isNotEmpty)
                       Text(
                           "${translate('TCP tunneling')}: ${client.portForward}",

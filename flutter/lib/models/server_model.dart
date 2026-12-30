@@ -535,7 +535,7 @@ class ServerModel with ChangeNotifier {
     try {
       clientsJson = jsonDecode(res);
     } catch (e) {
-      debugPrint("Failed to decode clientsJson: '$res', error $e");
+      debugPrint("Failed to decode clientsJson: ${e.runtimeType}");
       return;
     }
 
@@ -549,7 +549,7 @@ class ServerModel with ChangeNotifier {
         _clients.add(client);
         _addTab(client);
       } catch (e) {
-        debugPrint("Failed to decode clientJson '$clientJson', error $e");
+        debugPrint("Failed to decode clientJson: ${e.runtimeType}");
       }
     }
     if (desktopType == DesktopType.cm) {
@@ -615,7 +615,7 @@ class ServerModel with ChangeNotifier {
     tabController.add(TabInfo(
         key: client.id.toString(),
         // Den Namen schickt die Gegenseite, geprüft steht er im Fenster selbst
-        label: client.peerId,
+        label: client.nummer,
         closable: false,
         onTap: () {},
         page: desktop.buildConnectionCard(client)));
@@ -869,6 +869,11 @@ class Client {
 
   Client(this.id, this.authorized, this.isFileTransfer, this.isViewCamera,
       this.name, this.peerId, this.keyboard, this.clipboard, this.audio);
+
+  /// Zum Anzeigen: Die Gegenseite kann statt ihrer Nummer beliebigen Text schicken, etwa einen
+  /// Firmennamen. Unsere Geräte haben immer Ziffern.
+  String get nummer =>
+      RegExp(r'^[0-9]{6,16}$').hasMatch(peerId) ? peerId : translate('nf_no_id');
 
   Client.fromJson(Map<String, dynamic> json) {
     id = json['id'];

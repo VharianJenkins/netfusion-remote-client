@@ -193,6 +193,11 @@ void main() {
     expect(anfragen, [
       {'token': _token('a'), 'device_id': '123456789'}
     ]);
+    // Die nächste Verbindung prüft neu: entzogen heißt entzogen
+    expect(
+        await nfProfil('nf-ausweis:${_token('a')}', _id,
+            verbindung: 2, client: server((_) => http.Response('{}', 404))),
+        isNull);
   });
 
   test('Abgelehnt bleibt neutral, Serverfehler wird wiederholt', () async {
@@ -220,6 +225,15 @@ void main() {
                 pause: Duration.zero))!
             .firma,
         'Muster IT');
+  });
+
+  test('Als Nummer erscheint nie frei gewählter Text', () {
+    String nummer(String id) =>
+        Client(1, true, false, false, 'x', id, true, true, true).nummer;
+    expect(nummer('73017653'), '73017653');
+    for (final id in ['NetFusion Systems', 'NetFusion', '', '123', '1234567 8']) {
+      expect(nummer(id), _deutsch('nf_no_id'));
+    }
   });
 
   test('Kaputte Bilder werden weggelassen', () {
@@ -297,8 +311,11 @@ void main() {
     'website': 'www.eine-sehr-lange-webseite-fuer-tests.example.com',
   };
   final lader = <String, Future<NfProfil?> Function(String)>{
-    'gut': (t) => nfProfil(t, _id, client: server(gut)),
-    'lang': (t) => nfProfil(t, _id,
+    'gut': (t) => nfProfil(t, _id, verbindung: 1, client: server(gut)),
+    'hell': (t) => nfProfil(t, _id, verbindung: 1,
+        client: server((_) => http.Response.bytes(
+            utf8.encode(jsonEncode({...profil, 'logo_light': true})), 200))),
+    'lang': (t) => nfProfil(t, _id, verbindung: 1,
         client: server((_) => http.Response.bytes(
             utf8.encode(jsonEncode({...profil, ...lang})), 200))),
   };
@@ -337,6 +354,7 @@ void main() {
     ('dateien', 'gut', hoch, true, true, 1.0),
     ('niedrig-angefragt', 'gut', niedrig, false, false, 1.0),
     ('niedrig-fremd', null, niedrig, false, false, 1.0),
+    ('heller-grund', 'hell', hoch, true, false, 1.0),
     ('lange-texte', 'lang', niedrig, true, false, 1.0),
     ('grosse-schrift', 'lang', niedrig, false, false, 1.5),
   ]) {
