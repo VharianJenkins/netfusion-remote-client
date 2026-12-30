@@ -178,7 +178,7 @@ class InputService : AccessibilityService() {
 
         if (mask == BACK_UP) {
             // Zurück würde in der Kunden-App selbst Anfragen und Rückfragen schließen
-            if (!nfEigeneApp()) performGlobalAction(GLOBAL_ACTION_BACK)
+            if (!nfGesperrt()) performGlobalAction(GLOBAL_ACTION_BACK)
             return
         }
 
@@ -446,7 +446,7 @@ class InputService : AccessibilityService() {
 
     @RequiresApi(Build.VERSION_CODES.N)
     fun onKeyEvent(data: ByteArray) {
-        if (nfEigeneApp()) return
+        if (nfGesperrt()) return
         val keyEvent = KeyEvent.parseFrom(data)
         val keyboardMode = keyEvent.getMode()
 
@@ -501,6 +501,8 @@ class InputService : AccessibilityService() {
         } else {
             val handler = Handler(Looper.getMainLooper())
             handler.post {
+                // Bis hierher kann die Kunden-App nach vorn gekommen sein
+                if (nfGesperrt()) return@post
                 ke?.let { event ->
                     val possibleNodes = possibleAccessibiltyNodes()
                     for (item in possibleNodes) {
@@ -767,13 +769,15 @@ class InputService : AccessibilityService() {
     private val nfKunde by lazy { getString(R.string.nf_rolle) != "techniker" }
 
     /// In der Kunden-App selbst entscheidet nur der Kunde, vor allem über neue Anfragen. Solange
-    /// sie auf dem Bildschirm ist, wirken aus der Ferne nur Startseite und App-Übersicht.
-    private fun nfEigeneApp() = nfKunde && MainActivity.istSichtbar
+    /// sie auf dem Bildschirm oder eine Anfrage offen ist, wirken aus der Ferne nur Startseite und
+    /// App-Übersicht.
+    private fun nfGesperrt() =
+        nfKunde && (MainActivity.istSichtbar || MainService.offeneAnfragen.isNotEmpty())
 
     /// Einziger Weg für Gesten, auch für verzögerte aus dem Timer.
     @RequiresApi(Build.VERSION_CODES.N)
     private fun nfGeste(geste: GestureDescription) {
-        if (!nfEigeneApp()) dispatchGesture(geste, null, null)
+        if (!nfGesperrt()) dispatchGesture(geste, null, null)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {

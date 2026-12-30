@@ -13,6 +13,8 @@ void main() {
     // Den Anfang dieses Satzes sucht der Emulator-Test
     expect(status(true, false, true), startsWith('Bereit. Warten Sie'));
     expect(status(true, true, true), startsWith('Verbunden.'));
+    // Die Kunden-App ist für den Techniker gesperrt, ohne diesen Satz wirkt das wie ein Defekt
+    expect(status(true, true, true), contains('Öffnen Sie die App'));
     expect(
         nfFreigabeStatus(
             aufnahme: true, verbunden: true, nurDateien: true, server: true),

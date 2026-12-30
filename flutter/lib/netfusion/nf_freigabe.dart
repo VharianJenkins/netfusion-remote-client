@@ -9,7 +9,10 @@ String nfFreigabeStatus({
 }) {
   if (!aufnahme) return 'Bitte bestätigen Sie die Bildschirmaufnahme.';
   if (nurDateien) return 'Verbunden. Ihr Techniker kann Dateien übertragen.';
-  if (verbunden) return 'Verbunden. Ihr Techniker sieht jetzt Ihren Bildschirm.';
+  if (verbunden) {
+    return 'Verbunden. Ihr Techniker sieht jetzt Ihren Bildschirm. Öffnen Sie '
+        'die App, bei der Sie Hilfe brauchen.';
+  }
   if (server) return 'Bereit. Warten Sie auf die Anfrage Ihres Technikers.';
   return 'Verbindung zum NetFusion-Server wird aufgebaut …';
 }
@@ -24,6 +27,7 @@ String nfFreigabeTitel(
 
 /// So heißt der Knopf überall in der Kunden-App, auch in den Hinweistexten.
 const kNfAnnehmen = 'Annehmen';
+const kNfAblehnen = 'Ablehnen';
 
 /// Hinweis auf der ersten Seite, nachdem eine Freigabe geendet hat.
 /// [warBereit]: Die Bildschirmaufnahme lief in dieser Freigabe.

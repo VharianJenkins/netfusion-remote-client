@@ -118,6 +118,9 @@ class _NfKundePageState extends State<NfKundePage> {
       // Freigabe beendet oder abgelehnt: für die nächste Sitzung neu zustimmen.
       // Eine noch offene Anfrage ist damit hinfällig.
       gFFI.dialogManager.dismissAll();
+      gFFI.chatModel.close();
+      // Auch „Sitzung beenden?“ und „Fernsteuerung einschalten“ schließen
+      Navigator.of(context).popUntil((r) => r.isFirst);
       _gehe(_Schritt.datenschutz, hinweis: nfEndeHinweis(warBereit: _warBereit));
       _warBereit = false;
     }
@@ -425,8 +428,8 @@ class _FreigabeState extends State<_Freigabe> {
           contentPadding: EdgeInsets.zero,
           title: const Text('Fernsteuerung erlauben'),
           subtitle: Text(modell.inputOk
-              ? 'Eingeschaltet. In dieser App selbst kann der Techniker '
-                  'nichts antippen, hier entscheiden nur Sie.'
+              ? 'Eingeschaltet. In dieser App kann der Techniker nichts '
+                  'antippen. Er kann erst helfen, wenn Sie eine andere App öffnen.'
               : 'Dafür die Bedienungshilfe „NetFusion Remote“ '
                   'einschalten. Sonst sieht der Techniker nur zu.'),
           value: modell.inputOk,

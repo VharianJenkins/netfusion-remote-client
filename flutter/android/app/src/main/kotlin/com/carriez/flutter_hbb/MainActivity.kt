@@ -43,6 +43,7 @@ import kotlin.concurrent.thread
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.util.Collections
 
 
 class MainActivity : FlutterActivity() {
@@ -54,11 +55,10 @@ class MainActivity : FlutterActivity() {
         var oberflaecheAktiv = false
             private set
 
-        /// Gesetzt, solange eine Oberfläche der App auf dem Bildschirm ist.
-        @Volatile
-        private var sichtbareMarke: Any? = null
+        /// Alle Fenster der App auf dem Bildschirm. Bei geteiltem Bildschirm können es mehrere sein.
+        private val sichtbareFenster: MutableSet<Any> = Collections.synchronizedSet(HashSet<Any>())
         val istSichtbar: Boolean
-            get() = sichtbareMarke != null
+            get() = sichtbareFenster.isNotEmpty()
         private var _rdClipboardManager: RdClipboardManager? = null
         val rdClipboardManager: RdClipboardManager?
             get() = _rdClipboardManager;
@@ -265,9 +265,13 @@ class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Kunden-App: Andere Apps dürfen Zustimmung und Annehmen nicht überdecken
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            getString(R.string.nf_rolle) != "techniker") {
-            window.setHideOverlayWindows(true)
+        if (getString(R.string.nf_rolle) != "techniker") {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                window.setHideOverlayWindows(true)
+            } else {
+                // Ältere Versionen können nur Tipper verwerfen, über denen ein fremdes Fenster liegt
+                window.decorView.filterTouchesWhenObscured = true
+            }
         }
         if (_rdClipboardManager == null) {
             _rdClipboardManager = RdClipboardManager(getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
@@ -1052,9 +1056,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onStop() {
         super.onStop()
-        if (sichtbareMarke === nfMarke) {
-            sichtbareMarke = null
-        }
+        sichtbareFenster.remove(nfMarke)
         val disableFloatingWindow = FFI.getLocalOption("disable-floating-window") == "Y"
         if (!disableFloatingWindow && MainService.isReady) {
             startService(Intent(this, FloatingWindowService::class.java))
@@ -1062,8 +1064,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onStart() {
+        sichtbareFenster.add(nfMarke)
         super.onStart()
-        sichtbareMarke = nfMarke
         stopService(Intent(this, FloatingWindowService::class.java))
     }
 }

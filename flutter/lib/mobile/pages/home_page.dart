@@ -121,7 +121,14 @@ class HomePageState extends State<HomePage> {
           ),
           // Die Freigabeseite des Kunden muss auch im Chat merken, wenn die Sitzung endet
           body: _istKunde
-              ? IndexedStack(index: _selectedIndex, children: _pages)
+              ? IndexedStack(index: _selectedIndex, children: [
+                  for (var i = 0; i < _pages.length; i++)
+                    // Der Chat teilt sich das Eingabefeld mit dem kleinen Chatfenster und
+                    // wird deshalb bei jedem Öffnen neu gebaut
+                    i == 0 || i == _selectedIndex
+                        ? _pages[i]
+                        : const SizedBox.shrink()
+                ])
               : _pages.elementAt(_selectedIndex),
         ));
   }

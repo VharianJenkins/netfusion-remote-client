@@ -41,6 +41,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
+import java.util.Collections
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 import org.json.JSONException
@@ -135,6 +136,7 @@ class MainService : Service() {
                         }
                         onClientAuthorizedNotification(id, type, username, peerId)
                     } else {
+                        offeneAnfragen.add(id)
                         loginRequestNotification(id, type, username, peerId)
                     }
                 } catch (e: JSONException) {
@@ -201,6 +203,9 @@ class MainService : Service() {
             get() = _isStart
         val isAudioStart: Boolean
             get() = _isAudioStart
+
+        /// Anfragen, über die der Kunde noch nicht entschieden hat
+        val offeneAnfragen: MutableSet<Int> = Collections.synchronizedSet(HashSet<Int>())
     }
 
     private val logTag = "LOG_SERVICE"
@@ -473,6 +478,10 @@ class MainService : Service() {
     /// und Verbindungen. Sonst bliebe der Techniker verbunden, obwohl nichts mehr freigegeben ist.
     private fun nfSitzungBeenden() {
         if (!nfKunde) return
+        // Die Bedienung endet sofort, auch wenn die Oberfläche nicht reagiert
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            InputService.ctx?.disableSelf()
+        }
         if (MainActivity.oberflaecheAktiv) {
             nfHauptfaden.post {
                 MainActivity.flutterMethodChannel?.invokeMethod("stop_service", null)
@@ -764,6 +773,7 @@ class MainService : Service() {
         if (nfKunde) {
             // Offene Anfragen gelten nicht mehr
             notificationManager.cancelAll()
+            offeneAnfragen.clear()
         }
         _isReady = false
         _isAudioStart = false
@@ -955,7 +965,7 @@ class MainService : Service() {
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setContentTitle(DEFAULT_NOTIFY_TITLE)
-            .setContentText(translate(DEFAULT_NOTIFY_TEXT))
+            .setContentText(nfDienstText())
             .setOnlyAlertOnce(true)
             .setContentIntent(pendingIntent)
             .setColor(ContextCompat.getColor(this, R.color.primary))
@@ -1020,6 +1030,11 @@ class MainService : Service() {
         }
     }
 
+    /// Die Kunden-App spricht unabhängig von der Gerätesprache deutsch
+    private fun nfDienstText() =
+        if (nfKunde) "Freigabe läuft. Tippen Sie hier, um sie zu beenden."
+        else translate(DEFAULT_NOTIFY_TEXT)
+
     private fun loginRequestNotification(
         clientID: Int,
         type: String,
@@ -1029,8 +1044,10 @@ class MainService : Service() {
         val notification = notificationBuilder
             .setOngoing(false)
             .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setContentTitle(translate("Do you accept?"))
-            .setContentText("$type:$username-$peerId")
+            .setContentTitle(if (nfKunde) "Neue Anfrage" else translate("Do you accept?"))
+            .setContentText(
+                if (nfKunde) "$username ($peerId) möchte sich verbinden. Zum Prüfen hier tippen."
+                else "$type:$username-$peerId")
             // .setStyle(MediaStyle().setShowActionsInCompactView(0, 1))
             // .addAction(R.drawable.check_blue, "check", genLoginRequestPendingIntent(true))
             // .addAction(R.drawable.close_red, "close", genLoginRequestPendingIntent(false))
@@ -1048,8 +1065,9 @@ class MainService : Service() {
         val notification = notificationBuilder
             .setOngoing(false)
             .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setContentTitle("$type ${translate("Established")}")
-            .setContentText("$username - $peerId")
+            .setContentTitle(
+                if (nfKunde) "Techniker verbunden" else "$type ${translate("Established")}")
+            .setContentText(if (nfKunde) "$username ($peerId)" else "$username - $peerId")
             .build()
         notificationManager.notify(getClientNotifyID(clientID), notification)
     }
@@ -1074,6 +1092,7 @@ class MainService : Service() {
     }
 
     fun cancelNotification(clientID: Int) {
+        offeneAnfragen.remove(clientID)
         notificationManager.cancel(getClientNotifyID(clientID))
     }
 
@@ -1092,7 +1111,7 @@ class MainService : Service() {
 
     private fun setTextNotification(_title: String?, _text: String?) {
         val title = _title ?: DEFAULT_NOTIFY_TITLE
-        val text = _text ?: translate(DEFAULT_NOTIFY_TEXT)
+        val text = _text ?: nfDienstText()
         val notification = notificationBuilder
             .clearActions()
             .setStyle(null)

@@ -7780,6 +7780,43 @@ mod test {
         assert_eq!(rt.block_on(port_forward_login_error()), REFUSED);
     }
 
+    // NetFusion Remote: Ohne Freigabe endet beim Kunden jede Verbindung von selbst, auch eine, die
+    // gerade erst entsteht. Mit Freigabe bleibt sie offen.
+    #[test]
+    fn kunden_app_ohne_freigabe_beendet_verbindungen() {
+        const CHILD: &str = "NF_TEST_OHNE_FREIGABE";
+        if std::env::var_os(CHILD).is_none() {
+            let name = "server::connection::test::kunden_app_ohne_freigabe_beendet_verbindungen";
+            return crate::common::netfusion_tests::run_as_child(CHILD, name);
+        }
+        *config::APP_NAME.write().unwrap() = format!("NetFusion-Test-{}", std::process::id());
+        crate::common::apply_netfusion_android_role(false);
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let ends = |stopped: &str| {
+            Config::set_option("stop-service".to_owned(), stopped.to_owned());
+            rt.block_on(async {
+                let (served, mut controller, addr) = stalled_incoming().await;
+                let server = crate::server::new_for_test();
+                tokio::spawn(async move {
+                    let meta = Default::default();
+                    crate::server::create_tcp_connection(server, served, addr, false, meta).await
+                });
+                hbb_common::timeout(4000, async {
+                    while let Some(Ok(_)) = controller.next().await {}
+                })
+                .await
+                .is_ok()
+            })
+        };
+        let shared = ends("");
+        let stopped = ends("Y");
+        if let Some(dir) = Config::file().parent() {
+            std::fs::remove_dir_all(dir).ok();
+        }
+        assert!(!shared, "Mit Freigabe bleibt die Verbindung offen");
+        assert!(stopped, "Ohne Freigabe endet die Verbindung");
+    }
+
     // NetFusion Remote: Die Kunden-App überträgt keinen Ton und lehnt Sprachanrufe sofort ab.
     #[test]
     fn kunden_app_uebertraegt_keinen_ton() {

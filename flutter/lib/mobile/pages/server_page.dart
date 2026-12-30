@@ -812,7 +812,9 @@ class ConnectionManager extends StatelessWidget {
   Widget _buildNewConnectionHint(ServerModel serverModel, Client client) {
     return Row(mainAxisAlignment: MainAxisAlignment.end, children: [
       TextButton(
-          child: Text(translate("Dismiss")),
+          child: Text(isAndroid && bind.isIncomingOnly()
+              ? kNfAblehnen
+              : translate("Dismiss")),
           onPressed: () {
             serverModel.sendLoginResponse(client, false);
           }).marginOnly(right: 15),

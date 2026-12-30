@@ -477,6 +477,9 @@ class ServerModel with ChangeNotifier {
   bool get _nfKunde => isAndroid && bind.isIncomingOnly();
   bool _nfAngemeldet = false;
 
+  /// Der Kunde hat beendet, nur er selbst startet eine neue Freigabe.
+  bool _nfBeendet = false;
+
   /// NetFusion Remote: Das Gerät des Kunden ist erst erreichbar, wenn er die Abfrage von Android
   /// bestätigt hat.
   Future<void> _nfAnmelden() async {
@@ -488,6 +491,7 @@ class ServerModel with ChangeNotifier {
   /// Start the screen sharing service.
   Future<void> startService() async {
     _isStart = true;
+    _nfBeendet = false;
     notifyListeners();
     parent.target?.ffiModel.updateEventListener(parent.target!.sessionId, "");
     await parent.target?.invokeMethod("init_service");
@@ -506,6 +510,7 @@ class ServerModel with ChangeNotifier {
   /// Stop the screen sharing service.
   Future<void> stopService() async {
     _isStart = false;
+    _nfBeendet = true;
     _nfAngemeldet = false;
     closeAll();
     try {
@@ -530,6 +535,8 @@ class ServerModel with ChangeNotifier {
     debugPrint("changeStatue value $value");
     switch (name) {
       case "media":
+        // Eine verspätete Meldung darf eine beendete Freigabe nicht neu starten
+        if (_nfKunde && _nfBeendet && value) return;
         _mediaOk = value;
         if (value && !_isStart) {
           startService();
@@ -730,7 +737,8 @@ class ServerModel with ChangeNotifier {
           ],
         ),
         actions: [
-          dialogButton("Dismiss", onPressed: cancel, isOutline: true),
+          dialogButton(_nfKunde ? kNfAblehnen : "Dismiss",
+              onPressed: cancel, isOutline: true),
           if (approveMode != 'password')
             dialogButton(_nfKunde ? kNfAnnehmen : "Accept", onPressed: submit),
         ],

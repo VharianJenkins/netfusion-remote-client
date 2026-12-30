@@ -86,6 +86,9 @@ der **AGPL-3.0**; der vollständige Quellcode aller Änderungen liegt in diesem 
   - `kunde` (`eu.netfusion.remote.kunde`): Zustimmung einholen, Bildschirm freigeben. Kann keine
     anderen Geräte steuern, jede Verbindung wird am Gerät angenommen, es gibt kein Kennwort.
     Portweiterleitung lehnt sie schon bei der Anmeldung ab, auch wenn der Server sie erlaubt.
+    Solange diese App auf dem Bildschirm oder eine Anfrage offen ist, wirken Tippen, Wischen, Tastatur und
+    Zurück des Technikers nicht (`nfGesperrt` in `InputService.kt`). So kann er nichts selbst annehmen.
+    Nach dem Annehmen deshalb zuerst „Startseite“ drücken, danach lässt sich das Gerät normal bedienen.
   - `techniker` (`eu.netfusion.remote.techniker`): Geräteliste, Verbinden, Sitzungsprotokoll. Gibt
     selbst nichts frei. Token und Geräte-Schlüssel liegen verschlüsselt im Android Keystore und
     werden erst nach der Bildschirmsperre lesbar.
@@ -201,6 +204,7 @@ Vor dem Merge müssen auf dem Branch grün sein:
 
 - `ci.yml`: Rust-Tests, darunter `keine_fremden_stun_server`, `vorgaben_kommen_nicht_von_aussen`,
   `seitenwechsel_wird_immer_abgelehnt`, `kunden_app_lehnt_portweiterleitung_ab`,
+  `kunden_app_ohne_freigabe_beendet_verbindungen`, `kunden_app_ohne_api_kamera_und_terminal`,
   `keine_antwort_auf_geraetesuche`, `oberflaeche_kann_festes_kennwort_nur_entfernen`,
   `verbindungsfenster_laesst_sich_nicht_verstecken`, `direkter_ip_zugriff_bleibt_aus`,
   `freigabemodus_kennwort_wirkt_wie_beides`, `nur_bekannte_sonderformate_werden_angenommen`,
