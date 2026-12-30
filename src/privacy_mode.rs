@@ -2,7 +2,7 @@ use crate::ui_interface::get_option;
 #[cfg(windows)]
 use crate::{
     display_service,
-    ipc::{connect, Data},
+    ipc::{connect_cm, Data},
     platform::is_installed,
 };
 #[cfg(windows)]
@@ -431,7 +431,7 @@ async fn set_privacy_mode_state(
     impl_key: String,
     ms_timeout: u64,
 ) -> ResultType<()> {
-    let mut c = connect(ms_timeout, "_cm").await?;
+    let mut c = connect_cm(ms_timeout).await?;
     c.send(&Data::PrivacyModeState((conn_id, state, impl_key)))
         .await
 }

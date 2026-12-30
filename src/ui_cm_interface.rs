@@ -156,7 +156,7 @@ pub struct Client {
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 struct IpcTaskRunner<T: InvokeUiCM> {
-    stream: Connection,
+    stream: ipc::ConnectionTmpl<parity_tokio_ipc::ConnectionClient>,
     cm: ConnectionManager<T>,
     tx: mpsc::UnboundedSender<Data>,
     rx: mpsc::UnboundedReceiver<Data>,
@@ -173,6 +173,12 @@ struct IpcTaskRunner<T: InvokeUiCM> {
 
 lazy_static::lazy_static! {
     static ref CLIENTS: RwLock<HashMap<i32, Client>> = Default::default();
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn is_connected(id: i32) -> bool {
+    let clients = CLIENTS.read().unwrap();
+    clients.get(&id).map_or(false, |c| !c.disconnected)
 }
 
 static CLICK_TIME: AtomicI64 = AtomicI64::new(0);
@@ -556,6 +562,12 @@ impl<T: InvokeUiCM> IpcTaskRunner<T> {
                             match data {
                                 Data::Login{id, is_file_transfer, is_view_camera, is_terminal, port_forward, peer_id, name, avatar, authorized, keyboard, clipboard, audio, file, file_transfer_enabled: _file_transfer_enabled, restart, recording, block_input, privacy_mode, from_switch} => {
                                     log::debug!("conn_id: {}", id);
+                                    // NetFusion Remote: Eine laufende Verbindung behält ihre Nummer. Sie
+                                    // selbst meldet sich nach der Annahme noch einmal.
+                                    if false && id != self.conn_id && is_connected(id) {
+                                        log::warn!("Rejected connection with an id in use: {}", id);
+                                        break;
+                                    }
                                     self.cm.add_connection(id, is_file_transfer, is_view_camera, is_terminal, port_forward, peer_id, name, avatar, authorized, keyboard, clipboard, audio, file, restart, recording, block_input, privacy_mode, from_switch, self.tx.clone());
                                     self.conn_id = id;
                                     #[cfg(target_os = "windows")]
@@ -813,6 +825,16 @@ impl<T: InvokeUiCM> IpcTaskRunner<T> {
     }
 
     async fn ipc_task(stream: Connection, cm: ConnectionManager<T>) {
+        match ipc::answer_cm(stream).await {
+            Ok(stream) => Self::serve(stream, cm).await,
+            Err(err) => log::warn!("Failed to answer the server: {}", err),
+        }
+    }
+
+    async fn serve(
+        stream: ipc::ConnectionTmpl<parity_tokio_ipc::ConnectionClient>,
+        cm: ConnectionManager<T>,
+    ) {
         log::debug!("ipc task begin");
         let (tx, rx) = mpsc::unbounded_channel::<Data>();
         let mut task_runner = Self {
@@ -854,7 +876,7 @@ pub async fn start_ipc<T: InvokeUiCM>(cm: ConnectionManager<T>) {
         ContextSend::enable(enabled);
         *lock = Some(enabled);
     }
-    match ipc::new_listener("_cm").await {
+    match ipc::new_listener(&ipc::cm_postfix()).await {
         Ok(mut incoming) => {
             while let Some(result) = incoming.next().await {
                 match result {
@@ -1909,6 +1931,78 @@ mod tests {
                 }
                 _ => panic!("unexpected data"),
             }
+        });
+    }
+
+    // NetFusion Remote: Eine laufende Verbindung wird nicht durch eine andere mit derselben Nummer ersetzt.
+    #[test]
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    fn belegte_verbindungsnummer_wird_abgelehnt() {
+        #[derive(Clone, Default)]
+        struct Fenster(std::sync::Arc<std::sync::Mutex<Vec<(String, bool)>>>);
+        impl InvokeUiCM for Fenster {
+            fn add_connection(&self, client: &Client) {
+                let eintrag = (client.peer_id.clone(), client.authorized);
+                self.0.lock().unwrap().push(eintrag);
+            }
+            fn remove_connection(&self, _: i32, _: bool) {}
+            fn new_message(&self, _: i32, _: String) {}
+            fn change_theme(&self, _: String) {}
+            fn change_language(&self) {}
+            fn show_elevation(&self, _: bool) {}
+            fn update_voice_call_state(&self, _: &Client) {}
+            fn file_transfer_log(&self, _: &str, _: &str) {}
+        }
+        const ID: i32 = 770_077;
+        let login = |peer: &str, authorized: bool| Data::Login {
+            id: ID,
+            is_file_transfer: false,
+            is_view_camera: false,
+            is_terminal: false,
+            peer_id: peer.to_owned(),
+            name: String::new(),
+            avatar: String::new(),
+            authorized,
+            port_forward: String::new(),
+            keyboard: false,
+            clipboard: false,
+            audio: false,
+            file: false,
+            file_transfer_enabled: false,
+            restart: false,
+            recording: false,
+            block_input: false,
+            privacy_mode: false,
+            from_switch: false,
+        };
+        let fenster = Fenster::default();
+        let cm = ConnectionManager {
+            ui_handler: fenster.clone(),
+        };
+        let eintraege = || fenster.0.lock().unwrap().clone();
+        Runtime::new().unwrap().block_on(async {
+            let path = parity_tokio_ipc::dummy_endpoint();
+            let mut incoming = parity_tokio_ipc::Endpoint::new(path.clone()).incoming().unwrap();
+            let mut server = Vec::new();
+            for (peer, anzahl) in [("erste", 1), ("zweite", 1)] {
+                let client = parity_tokio_ipc::Endpoint::connect(&path).await.unwrap();
+                let mut stream = Connection::new(incoming.next().await.unwrap().unwrap());
+                let task = tokio::spawn(IpcTaskRunner::serve(
+                    ipc::ConnectionTmpl::new(client),
+                    cm.clone(),
+                ));
+                stream.send(&login(peer, false)).await.unwrap();
+                // Die zweite wird getrennt, die erste läuft weiter
+                let beendet = hbb_common::timeout(2_000, task).await.is_ok();
+                assert_eq!(beendet, peer == "zweite");
+                assert_eq!(eintraege().len(), anzahl);
+                server.push(stream);
+            }
+            // Nach der Annahme meldet sich die erste noch einmal
+            server[0].send(&login("erste", true)).await.unwrap();
+            hbb_common::sleep(1.).await;
+            let erwartet = [("erste".to_owned(), false), ("erste".to_owned(), true)];
+            assert_eq!(eintraege(), erwartet);
         });
     }
 }

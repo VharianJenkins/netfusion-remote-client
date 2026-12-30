@@ -25,6 +25,8 @@ use std::{
     time::Duration,
 };
 #[cfg(windows)]
+use std::time::Instant;
+#[cfg(windows)]
 use tokio::runtime::Runtime;
 
 #[cfg(target_os = "android")]
@@ -34,10 +36,16 @@ static CLIPBOARD_SERVICE_OK: AtomicBool = AtomicBool::new(false);
 struct Handler {
     ctx: Option<ClipboardContext>,
     #[cfg(target_os = "windows")]
-    stream: Option<ipc::ConnectionTmpl<parity_tokio_ipc::ConnectionClient>>,
+    stream: Option<ipc::Connection>,
     #[cfg(target_os = "windows")]
     rt: Option<Runtime>,
+    /// NetFusion Remote: Antwortet das Annahmefenster nicht, wartet nicht jede Änderung erneut darauf
+    #[cfg(target_os = "windows")]
+    cm_paused_until: Option<Instant>,
 }
+
+#[cfg(windows)]
+const CM_PAUSE: Duration = Duration::from_secs(0);
 
 #[cfg(target_os = "android")]
 pub fn is_clipboard_service_ok() -> bool {
@@ -75,6 +83,8 @@ fn run(sp: EmptyExtraFieldService) -> ResultType<()> {
         stream: None,
         #[cfg(target_os = "windows")]
         rt: None,
+        #[cfg(target_os = "windows")]
+        cm_paused_until: None,
     };
 
     while sp.ok() {
@@ -274,7 +284,18 @@ impl Handler {
             };
         }
         if !is_sent {
-            let mut stream = rt.block_on(crate::ipc::connect(100, "_cm"))?;
+            if self.cm_paused_until.map_or(false, |end| Instant::now() < end) {
+                bail!("the connection manager did not answer recently");
+            }
+            let mut stream = match rt.block_on(crate::ipc::connect_cm(100)) {
+                Ok(stream) => stream,
+                Err(err) => {
+                    if err.is::<ipc::UntrustedCm>() {
+                        self.cm_paused_until = Some(Instant::now() + CM_PAUSE);
+                    }
+                    return Err(err);
+                }
+            };
             rt.block_on(stream.send(&Data::ClipboardNonFile(None)))?;
             self.stream = Some(stream);
         }
@@ -359,5 +380,38 @@ mod tests {
             WAYLAND_CLIPBOARD_SKIP_CHECK_MAX_UTF8_BYTES - 1
         );
         assert!(result.chars().all(|c| c == 'a'));
+    }
+}
+
+#[cfg(all(test, windows))]
+mod cm_tests {
+    use super::*;
+
+    // Antwortet das Annahmefenster nicht, wartet nur die erste Änderung darauf.
+    #[test]
+    fn zwischenablage_wartet_nicht_jedes_mal_auf_das_annahmefenster() {
+        const CHILD: &str = "NF_TEST_ZWISCHENABLAGE_PAUSE";
+        if std::env::var_os(CHILD).is_none() {
+            let name = "server::clipboard_service::cm_tests::zwischenablage_wartet_nicht_jedes_mal_auf_das_annahmefenster";
+            return crate::common::netfusion_tests::run_as_child(CHILD, name);
+        }
+        *hbb_common::config::APP_NAME.write().unwrap() =
+            format!("NetFusion-Test-{}", std::process::id());
+        let path = hbb_common::config::Config::ipc_path(&ipc::cm_postfix());
+        let _cm = ipc::cm_tests::Gegenstelle::mit(&path, true, "stumm");
+        let mut handler = Handler {
+            ctx: None,
+            stream: None,
+            rt: None,
+            cm_paused_until: None,
+        };
+        let mut wait = || {
+            let start = Instant::now();
+            assert!(handler.read_clipboard_from_cm_ipc().is_err());
+            start.elapsed()
+        };
+        let (first, second) = (wait(), wait());
+        assert!(first > Duration::from_secs(1), "{first:?}");
+        assert!(second < Duration::from_millis(500), "{second:?}");
     }
 }

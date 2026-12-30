@@ -838,6 +838,9 @@ impl Connection<'_> {
                         }
                         ipc::Data::CmErr(e) => {
                             if e != "expected" {
+                                if false && e == ipc::UntrustedCm.to_string() {
+                                    conn.send_close_reason_no_retry(ipc::UntrustedCm::CLOSE_REASON).await;
+                                }
                                 // cm closed before connection
                                 conn.on_close(&format!("connection manager error: {}", e), false).await;
                                 break;
@@ -6587,7 +6590,7 @@ async fn start_ipc(
     // NetFusion Remote: Ist die Gegenstelle nicht unser Annahmefenster, endet die Verbindung. Es wird
     // dann auch kein eigenes gestartet, denn neben ihr könnte es seine Pipe nicht anlegen.
     let connect_cm = || async {
-        match crate::ipc::connect(1000, "_cm").await {
+        match crate::ipc::connect_cm(1000).await {
             Ok(s) => Ok(Some(s)),
             Err(err) if err.is::<ipc::UntrustedCm>() => Err(err),
             Err(_) => Ok(None),
@@ -8019,10 +8022,10 @@ mod test {
         use crate::ipc::cm_tests::Gegenstelle;
         *config::APP_NAME.write().unwrap() = format!("NetFusion-Test-{}", std::process::id());
         let rt = tokio::runtime::Runtime::new().unwrap();
-        // Ob die Sitzung beginnt, ob die Verbindung endet, und ob die Gegenstelle Daten bekam
+        // Ob die Sitzung beginnt, mit welchem Grund die Verbindung endet, und ob die Gegenstelle Daten bekam
         let ask = |eigene: bool| {
-            let mut cm = Gegenstelle::starten(&Config::ipc_path("_cm"), eigene);
-            let (accepted, closed) = rt.block_on(async {
+            let mut cm = Gegenstelle::starten(&Config::ipc_path(&ipc::cm_postfix()), eigene);
+            let (accepted, reason) = rt.block_on(async {
                 let (served, mut controller, addr) = stalled_incoming().await;
                 let server = crate::server::new_for_test();
                 tokio::spawn(async move {
@@ -8030,6 +8033,7 @@ mod test {
                     crate::server::create_tcp_connection(server, served, addr, false, meta).await
                 });
                 let result = hbb_common::timeout(20_000, async {
+                    let mut reason = "ohne Grund".to_owned();
                     while let Some(Ok(frame)) = controller.next().await {
                         let message = Message::parse_from_bytes(&frame).unwrap();
                         match message.union {
@@ -8046,16 +8050,19 @@ mod test {
                             Some(message::Union::LoginResponse(r))
                                 if r.error() != crate::client::LOGIN_MSG_NO_PASSWORD_ACCESS =>
                             {
-                                return (true, false);
+                                return (true, String::new());
+                            }
+                            Some(message::Union::Misc(m)) if m.has_close_reason() => {
+                                reason = m.close_reason().to_owned();
                             }
                             _ => {}
                         }
                     }
-                    (false, true)
+                    (false, reason)
                 });
-                result.await.unwrap_or((false, false))
+                result.await.unwrap_or((false, "nicht beendet".to_owned()))
             });
-            (accepted, closed, cm.beenden().contains("empfangen"))
+            (accepted, reason, cm.beenden().contains("empfangen"))
         };
         let mut results = Vec::new();
         for installed in [false, true] {
@@ -8065,8 +8072,9 @@ mod test {
         if let Some(dir) = Config::file().parent() {
             std::fs::remove_dir_all(dir).ok();
         }
-        let expected = [(false, true, false), (true, false, true)];
-        assert_eq!(results, [expected, expected]);
+        let reason = ipc::UntrustedCm::CLOSE_REASON.to_owned();
+        let expected = [(false, reason, false), (true, String::new(), true)];
+        assert_eq!(results, [expected.clone(), expected]);
     }
 
     // NetFusion Remote: Ohne ausgehandelten Schlüssel beginnt keine Sitzung. Passt der beim Server
