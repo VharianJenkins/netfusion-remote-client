@@ -265,6 +265,8 @@ void main() {
         ),
       ),
     ));
+    // Das Profil ist außerhalb der Testzeit geladen, sein Ergebnis kommt auch nur dort an
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     await tester.pump();
     await tester.pump();
     expect(tester.takeException(), isNull);
