@@ -251,21 +251,32 @@ jobs:
             fi
             echo "Zertifikat wie erwartet: $ist"
             "$BT/aapt2" dump badging "$ziel" | grep -E "^package|^application-label:|^native-code|minSdk|sdkVersion"
+            # Erst in Dateien schreiben: Scheitert aapt2, bricht der Lauf hier ab
+            "$BT/aapt2" dump permissions "$ziel" > rechte.txt
+            "$BT/aapt2" dump xmltree --file AndroidManifest.xml "$ziel" > manifest.txt
+            for pflicht in "android.permission.INTERNET" "MainActivity"; do
+              grep -qF "$pflicht" rechte.txt manifest.txt || { echo "::error::$pflicht fehlt, Prüfung nicht aussagekräftig"; exit 1; }
+            done
             # Nur die Techniker-App darf das Mikrofon nutzen
-            ton=$("$BT/aapt2" dump permissions "$ziel" | grep -cE "RECORD_AUDIO|FOREGROUND_SERVICE_MICROPHONE" || true)
+            ton=$(grep -cE "RECORD_AUDIO|FOREGROUND_SERVICE_MICROPHONE" rechte.txt || true)
             case "$NF_ROLLE" in kunde) soll=0;; *) soll=2;; esac
             if [ "$ton" != "$soll" ]; then
               echo "::error::$ziel: $ton statt $soll Rechte für das Mikrofon"
               exit 1
             fi
             if [ "$NF_ROLLE" = kunde ]; then
-              verboten=$({ "$BT/aapt2" dump permissions "$ziel"; "$BT/aapt2" dump xmltree --file AndroidManifest.xml "$ziel"; } \
-                | grep -oE "permission\.CAMERA|RECEIVE_BOOT_COMPLETED|SYSTEM_ALERT_WINDOW|REQUEST_IGNORE_BATTERY_OPTIMIZATIONS|BootReceiver" | sort -u | tr '\n' ' ' || true)
-              if [ -n "$verboten" ]; then
-                echo "::error::$ziel enthält für Kunden gesperrte Angaben: $verboten"
+              # Die Kunden-App darf genau diese Rechte haben, ein neues Recht fällt sofort auf
+              erlaubt="ACCESS_NETWORK_STATE DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION FOREGROUND_SERVICE FOREGROUND_SERVICE_MEDIA_PROJECTION FOREGROUND_SERVICE_SPECIAL_USE HIDE_OVERLAY_WINDOWS INTERNET POST_NOTIFICATIONS WAKE_LOCK"
+              ist=$(sed -n "s/^uses-permission: name='.*\\.\\([A-Z_]*\\)'.*/\\1/p" rechte.txt | LC_ALL=C sort -u | xargs)
+              if [ "$ist" != "$erlaubt" ]; then
+                echo "::error::$ziel: Rechte weichen ab: $ist"
                 exit 1
               fi
-              echo "Keine gesperrten Rechte"
+              if grep -q "BootReceiver" manifest.txt; then
+                echo "::error::$ziel enthält den Autostart"
+                exit 1
+              fi
+              echo "Rechte wie erwartet"
             fi
             ls -l "$ziel"
           done

@@ -81,6 +81,7 @@ class MainActivity : FlutterActivity() {
     private var pendingPicker: PendingPicker? = null
     private val documentPicker by lazy { DocumentPicker(this) }
     private val nfTresor by lazy { NfTresor(this) }
+    private var eigenerKanal: MethodChannel? = null
 
     private var isAudioStart = false
     private val audioRecordHandle = AudioRecordHandle(this, { false }, { isAudioStart })
@@ -97,6 +98,7 @@ class MainActivity : FlutterActivity() {
             channelTag
         )
         initFlutterChannel(flutterMethodChannel!!)
+        eigenerKanal = flutterMethodChannel
         oberflaecheAktiv = true
         thread {
             try {
@@ -269,7 +271,10 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         documentPicker.close()
         Log.e(logTag, "onDestroy")
-        oberflaecheAktiv = false
+        // Eine schnell neu geöffnete App hat schon ihren eigenen Kanal
+        if (flutterMethodChannel === eigenerKanal) {
+            oberflaecheAktiv = false
+        }
         // The process can outlive the UI whenever something keeps it alive:
         // MainService, or the accessibility InputService on its own. Only the
         // former gets onTaskRemoved, so close outgoing sessions here too,

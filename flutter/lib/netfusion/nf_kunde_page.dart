@@ -87,6 +87,10 @@ class _NfKundePageState extends State<NfKundePage> {
     // Die Antworten kommen als eigene Nachrichten, erst die Bedienungshilfe, dann die Aufnahme
     await Future.delayed(const Duration(seconds: 1));
     _geprueft = true;
+    if (!_modell.isStart && !_modell.mediaOk && !_laeuft) {
+      // Rest einer Freigabe, die mit der App abgebrochen wurde: Gerät sicher abmelden
+      await _modell.stopService();
+    }
     _statusGeaendert();
   }
 

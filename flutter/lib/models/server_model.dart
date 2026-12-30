@@ -471,6 +471,17 @@ class ServerModel with ChangeNotifier {
     }
   }
 
+  bool get _nfKunde => isAndroid && bind.isIncomingOnly();
+  bool _nfAngemeldet = false;
+
+  /// NetFusion Remote: Das Gerät des Kunden ist erst erreichbar, wenn er die Abfrage von Android
+  /// bestätigt hat.
+  Future<void> _nfAnmelden() async {
+    if (_nfAngemeldet) return;
+    _nfAngemeldet = true;
+    await bind.mainStartService();
+  }
+
   /// Start the screen sharing service.
   Future<void> startService() async {
     _isStart = true;
@@ -478,7 +489,11 @@ class ServerModel with ChangeNotifier {
     parent.target?.ffiModel.updateEventListener(parent.target!.sessionId, "");
     await parent.target?.invokeMethod("init_service");
     // ugly is here, because for desktop, below is useless
-    await bind.mainStartService();
+    if (!_nfKunde) {
+      await bind.mainStartService();
+    } else if (_mediaOk && _isStart) {
+      await _nfAnmelden();
+    }
     updateClientState();
     if (isAndroid) {
       androidUpdatekeepScreenOn();
@@ -488,9 +503,13 @@ class ServerModel with ChangeNotifier {
   /// Stop the screen sharing service.
   Future<void> stopService() async {
     _isStart = false;
+    _nfAngemeldet = false;
     closeAll();
-    await parent.target?.invokeMethod("stop_service");
-    await bind.mainStopService();
+    try {
+      await parent.target?.invokeMethod("stop_service");
+    } finally {
+      await bind.mainStopService();
+    }
     notifyListeners();
     // for androidUpdatekeepScreenOn only
     WakelockManager.disable(_wakelockKey);
@@ -511,6 +530,8 @@ class ServerModel with ChangeNotifier {
         _mediaOk = value;
         if (value && !_isStart) {
           startService();
+        } else if (value && _nfKunde) {
+          _nfAnmelden();
         }
         break;
       case "input":

@@ -513,7 +513,8 @@ class MainService : Service() {
 
     /// Der Kunde hat die Oberfläche endgültig verlassen (MainActivity).
     fun nfOberflaecheVerlassen() {
-        if (nfKunde && isReady) {
+        // Auch ohne laufende Aufnahme: Die Abfrage von Android könnte noch offen gewesen sein
+        if (nfKunde) {
             nfProzessBeenden()
         }
     }
@@ -754,7 +755,6 @@ class MainService : Service() {
 
     fun destroy() {
         Log.d(logTag, "destroy service")
-        nfHauptfaden.removeCallbacks(nfNachfassen)
         nfBildschirmLoslassen()
         // Unabhängig von der Oberfläche: Die Fernsteuerung gilt nur für diese Sitzung
         if (nfKunde && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -776,6 +776,7 @@ class MainService : Service() {
         checkMediaPermission()
         stopForeground(true)
         stopService(Intent(this, FloatingWindowService::class.java))
+        nfHauptfaden.removeCallbacks(nfNachfassen)
         stopSelf()
     }
 
