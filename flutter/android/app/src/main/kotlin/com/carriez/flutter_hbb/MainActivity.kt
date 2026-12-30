@@ -52,6 +52,12 @@ class MainActivity : FlutterActivity() {
         /// Die Oberfläche läuft und kann eine Sitzung beenden
         @Volatile
         var oberflaecheAktiv = false
+
+        /// Gesetzt, solange eine Oberfläche der App auf dem Bildschirm ist.
+        @Volatile
+        private var sichtbareMarke: Any? = null
+        val istSichtbar: Boolean
+            get() = sichtbareMarke != null
             private set
         private var _rdClipboardManager: RdClipboardManager? = null
         val rdClipboardManager: RdClipboardManager?
@@ -82,6 +88,7 @@ class MainActivity : FlutterActivity() {
     private val documentPicker by lazy { DocumentPicker(this) }
     private val nfTresor by lazy { NfTresor(this) }
     private var eigenerKanal: MethodChannel? = null
+    private val nfMarke = Any()
 
     private var isAudioStart = false
     private val audioRecordHandle = AudioRecordHandle(this, { false }, { isAudioStart })
@@ -284,7 +291,7 @@ class MainActivity : FlutterActivity() {
         // which must not tear down a live session.
         if (isFinishing) {
             FFI.closeAllSessions()
-            mainService?.nfOberflaecheVerlassen()
+            mainService?.nfOberflaecheVerlassen(flutterMethodChannel !== eigenerKanal)
         }
         mainService?.let {
             unbindService(serviceConnection)
@@ -1045,6 +1052,9 @@ class MainActivity : FlutterActivity() {
 
     override fun onStop() {
         super.onStop()
+        if (sichtbareMarke === nfMarke) {
+            sichtbareMarke = null
+        }
         val disableFloatingWindow = FFI.getLocalOption("disable-floating-window") == "Y"
         if (!disableFloatingWindow && MainService.isReady) {
             startService(Intent(this, FloatingWindowService::class.java))
@@ -1053,6 +1063,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onStart() {
         super.onStart()
+        sichtbareMarke = nfMarke
         stopService(Intent(this, FloatingWindowService::class.java))
     }
 }

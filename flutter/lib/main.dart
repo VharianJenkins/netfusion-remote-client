@@ -182,7 +182,8 @@ void runMobileApp() async {
   await Future.wait([gFFI.abModel.loadCache(), gFFI.groupModel.loadCache()]);
   gFFI.userModel.refreshCurrentUser();
   runApp(App());
-  await initUniLinks();
+  // Die Kunden-App verbindet sich nie selbst, auch nicht über Links anderer Apps
+  if (!(isAndroid && bind.isIncomingOnly())) await initUniLinks();
 }
 
 void runMultiWindow(

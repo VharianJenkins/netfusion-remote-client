@@ -359,17 +359,22 @@ class _FreigabeState extends State<_Freigabe> {
     final modell = Provider.of<ServerModel>(context);
     final bereit = modell.mediaOk && modell.connectStatus > 0;
     final id = modell.serverId.value.text.replaceAll(' ', '');
-    final verbunden =
-        modell.clients.any((c) => c.authorized && !c.disconnected);
+    final offen = modell.clients.where((c) => c.authorized && !c.disconnected);
+    final verbunden = offen.isNotEmpty;
     final status = nfFreigabeStatus(
         aufnahme: modell.mediaOk,
         verbunden: verbunden,
+        nurDateien: verbunden && offen.every((c) => c.isFileTransfer),
         server: modell.connectStatus > 0);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text('Bereit für Ihren Techniker',
-            style: TextStyle(
+        Text(
+            nfFreigabeTitel(
+                aufnahme: modell.mediaOk,
+                verbunden: verbunden,
+                server: modell.connectStatus > 0),
+            style: const TextStyle(
                 fontSize: 24, fontWeight: FontWeight.w600, height: 1.25)),
         const SizedBox(height: 8),
         const Text(
@@ -419,8 +424,11 @@ class _FreigabeState extends State<_Freigabe> {
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Fernsteuerung erlauben'),
-          subtitle: const Text('Dafür die Bedienungshilfe „NetFusion Remote“ '
-              'einschalten. Sonst sieht der Techniker nur zu.'),
+          subtitle: Text(modell.inputOk
+              ? 'Eingeschaltet. In dieser App selbst kann der Techniker '
+                  'nichts antippen, hier entscheiden nur Sie.'
+              : 'Dafür die Bedienungshilfe „NetFusion Remote“ '
+                  'einschalten. Sonst sieht der Techniker nur zu.'),
           value: modell.inputOk,
           onChanged: (_) =>
               modell.inputOk ? modell.toggleInput() : _fernsteuerung(),

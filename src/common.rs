@@ -1280,6 +1280,19 @@ pub fn get_custom_rendezvous_server(custom: String) -> String {
 /// Die Zustimmungen gehen getrennt davon über HTTPS (flutter/lib/netfusion/nf_api.dart).
 const NF_NO_API: &str = "nf-no-api";
 
+/// Nur Kunden-App auf Android ([`NF_NO_API`]).
+#[inline]
+pub fn is_netfusion_android_customer() -> bool {
+    get_builtin_option(NF_NO_API) == "Y"
+}
+
+/// Kunden-App auf Android ohne laufende Freigabe: Keine Verbindung darf zustande kommen oder
+/// bestehen bleiben, auch keine reine Dateiverbindung.
+pub fn netfusion_sharing_stopped() -> bool {
+    is_netfusion_android_customer()
+        && config::option2bool("stop-service", &Config::get_option("stop-service"))
+}
+
 #[inline]
 pub fn get_api_server(api: String, custom: String) -> String {
     if Config::no_register_device() || get_builtin_option(NF_NO_API) == "Y" {
@@ -3913,7 +3926,13 @@ pub(crate) mod netfusion_tests {
         let api = |api: &str| get_api_server(api.to_owned(), "remote.example".to_owned());
         // Ohne die Vorgabe gibt es die Adresse, sonst würde der Test nichts belegen
         assert_eq!(api(""), "http://remote.example:21114");
+        // Andere Rollen betrifft das Ende der Freigabe nicht
+        Config::set_option("stop-service".to_owned(), "Y".to_owned());
+        assert!(!netfusion_sharing_stopped());
         apply_netfusion_android_role(false);
+        assert!(netfusion_sharing_stopped());
+        Config::set_option("stop-service".to_owned(), "".to_owned());
+        assert!(!netfusion_sharing_stopped());
         assert_eq!(api(""), "");
         assert_eq!(api("https://api.example"), "");
         assert_eq!(

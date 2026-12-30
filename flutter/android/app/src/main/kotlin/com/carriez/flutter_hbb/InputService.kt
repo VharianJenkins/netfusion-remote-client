@@ -177,7 +177,8 @@ class InputService : AccessibilityService() {
         }
 
         if (mask == BACK_UP) {
-            performGlobalAction(GLOBAL_ACTION_BACK)
+            // Zurück würde in der Kunden-App selbst Anfragen und Rückfragen schließen
+            if (!nfEigeneApp()) performGlobalAction(GLOBAL_ACTION_BACK)
             return
         }
 
@@ -304,7 +305,7 @@ class InputService : AccessibilityService() {
             isWheelActionsPolling = true
         }
         wheelActionsQueue.poll()?.let {
-            dispatchGesture(it, null, null)
+            nfGeste(it)
             timer.purge()
             timer.schedule(object : TimerTask() {
                 override fun run() {
@@ -327,7 +328,7 @@ class InputService : AccessibilityService() {
             val builder = GestureDescription.Builder()
             builder.addStroke(longPressStroke)
             Log.d(logTag, "performClick x:$x y:$y time:$duration")
-            dispatchGesture(builder.build(), null, null)
+            nfGeste(builder.build())
         } catch (e: Exception) {
             Log.e(logTag, "performClick, error:$e")
         }
@@ -389,7 +390,7 @@ class InputService : AccessibilityService() {
                 val builder = GestureDescription.Builder()
                 builder.addStroke(it)
                 Log.d(logTag, "doDispatchGesture x:$x y:$y time:$duration")
-                dispatchGesture(builder.build(), null, null)
+                nfGeste(builder.build())
             }
         } catch (e: Exception) {
             Log.e(logTag, "doDispatchGesture, willContinue:$willContinue, error:$e")
@@ -426,7 +427,7 @@ class InputService : AccessibilityService() {
             val builder = GestureDescription.Builder()
             builder.addStroke(stroke)
             Log.d(logTag, "end gesture x:$x y:$y time:$duration")
-            dispatchGesture(builder.build(), null, null)
+            nfGeste(builder.build())
         } catch (e: Exception) {
             Log.e(logTag, "endGesture error:$e")
         }
@@ -445,6 +446,7 @@ class InputService : AccessibilityService() {
 
     @RequiresApi(Build.VERSION_CODES.N)
     fun onKeyEvent(data: ByteArray) {
+        if (nfEigeneApp()) return
         val keyEvent = KeyEvent.parseFrom(data)
         val keyboardMode = keyEvent.getMode()
 
@@ -762,11 +764,29 @@ class InputService : AccessibilityService() {
     }
 
 
+    private val nfKunde by lazy { getString(R.string.nf_rolle) != "techniker" }
+
+    /// In der Kunden-App selbst entscheidet nur der Kunde, vor allem über neue Anfragen. Solange
+    /// sie auf dem Bildschirm ist, wirken aus der Ferne nur Startseite und App-Übersicht.
+    private fun nfEigeneApp() = nfKunde && MainActivity.istSichtbar
+
+    /// Einziger Weg für Gesten, auch für verzögerte aus dem Timer.
+    @RequiresApi(Build.VERSION_CODES.N)
+    private fun nfGeste(geste: GestureDescription) {
+        if (!nfEigeneApp()) dispatchGesture(geste, null, null)
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
     }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        // Nach einem Absturz startet Android die Hilfe allein wieder: ohne Freigabe sofort aus
+        if (nfKunde && !MainActivity.oberflaecheAktiv && !MainService.isReady &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            disableSelf()
+            return
+        }
         ctx = this
         notifyInputState()
         val info = AccessibilityServiceInfo()

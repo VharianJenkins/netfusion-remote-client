@@ -819,7 +819,9 @@ class ConnectionManager extends StatelessWidget {
       if (serverModel.approveMode != 'password')
         ElevatedButton.icon(
             icon: const Icon(Icons.check),
-            label: Text(translate("Accept")),
+            label: Text(isAndroid && bind.isIncomingOnly()
+                ? kNfAnnehmen
+                : translate("Accept")),
             onPressed: () {
               serverModel.sendLoginResponse(client, true);
             }),

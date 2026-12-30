@@ -7,6 +7,7 @@ import 'package:flutter_hbb/main.dart';
 import 'package:flutter_hbb/mobile/pages/settings_page.dart';
 import 'package:flutter_hbb/models/chat_model.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
+import 'package:flutter_hbb/netfusion/nf_freigabe.dart';
 import 'package:flutter_hbb/netfusion/nf_zugang.dart';
 import 'package:get/get.dart';
 import 'package:window_manager/window_manager.dart';
@@ -365,7 +366,9 @@ class ServerModel with ChangeNotifier {
   }
 
   toggleInput() async {
-    if (clients.any((c) => !c.disconnected)) {
+    // Der Kunde schaltet die Fernsteuerung sofort ab, der Hinweis träfe hier nicht zu
+    final sofortAus = _nfKunde && _inputOk;
+    if (!sofortAus && clients.any((c) => !c.disconnected)) {
       await showClientsMayNotBeChangedAlert(parent.target);
     }
     if (_inputOk) {
@@ -589,6 +592,12 @@ class ServerModel with ChangeNotifier {
   void addConnection(Map<String, dynamic> evt) {
     try {
       final client = Client.fromJson(jsonDecode(evt["client"]));
+      if (_nfKunde && !_isStart) {
+        // Die Anfrage war beim Beenden noch unterwegs, ohne Freigabe gilt sie nicht
+        bind.cmCloseConnection(connId: client.id);
+        parent.target?.invokeMethod("cancel_notification", client.id);
+        return;
+      }
       if (client.authorized) {
         parent.target?.dialogManager.dismissByTag(getLoginDialogTag(client.id));
         final index = _clients.indexWhere((c) => c.id == client.id);
@@ -723,7 +732,7 @@ class ServerModel with ChangeNotifier {
         actions: [
           dialogButton("Dismiss", onPressed: cancel, isOutline: true),
           if (approveMode != 'password')
-            dialogButton("Accept", onPressed: submit),
+            dialogButton(_nfKunde ? kNfAnnehmen : "Accept", onPressed: submit),
         ],
         onSubmit: submit,
         onCancel: cancel,

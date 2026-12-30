@@ -512,9 +512,10 @@ class MainService : Service() {
     }
 
     /// Der Kunde hat die Oberfläche endgültig verlassen (MainActivity).
-    fun nfOberflaecheVerlassen() {
+    /// [neuGeoeffnet]: Eine neue Oberfläche ist schon da und meldet Reste selbst ab.
+    fun nfOberflaecheVerlassen(neuGeoeffnet: Boolean) {
         // Auch ohne laufende Aufnahme: Die Abfrage von Android könnte noch offen gewesen sein
-        if (nfKunde) {
+        if (nfKunde && (isReady || !neuGeoeffnet)) {
             nfProzessBeenden()
         }
     }
@@ -759,6 +760,10 @@ class MainService : Service() {
         // Unabhängig von der Oberfläche: Die Fernsteuerung gilt nur für diese Sitzung
         if (nfKunde && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             InputService.ctx?.disableSelf()
+        }
+        if (nfKunde) {
+            // Offene Anfragen gelten nicht mehr
+            notificationManager.cancelAll()
         }
         _isReady = false
         _isAudioStart = false

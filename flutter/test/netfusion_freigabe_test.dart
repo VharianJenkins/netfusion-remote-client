@@ -13,6 +13,19 @@ void main() {
     // Den Anfang dieses Satzes sucht der Emulator-Test
     expect(status(true, false, true), startsWith('Bereit. Warten Sie'));
     expect(status(true, true, true), startsWith('Verbunden.'));
+    expect(
+        nfFreigabeStatus(
+            aufnahme: true, verbunden: true, nurDateien: true, server: true),
+        isNot(contains('Bildschirm')));
+  });
+
+  test('Überschrift verspricht nichts vor der Bereitschaft', () {
+    String titel(bool aufnahme, bool verbunden, bool server) => nfFreigabeTitel(
+        aufnahme: aufnahme, verbunden: verbunden, server: server);
+    expect(titel(false, false, true), startsWith('Freigabe wird'));
+    expect(titel(true, false, false), startsWith('Freigabe wird'));
+    expect(titel(true, false, true), startsWith('Bereit'));
+    expect(titel(true, true, true), contains('verbunden'));
   });
 
   test('Hinweis nach dem Ende unterscheidet Abbruch und Sitzungsende', () {

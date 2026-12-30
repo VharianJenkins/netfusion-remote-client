@@ -809,6 +809,11 @@ impl Connection<'_> {
                 Some(data) = rx_from_cm.recv() => {
                     match data {
                         ipc::Data::Authorize => {
+                            if crate::common::netfusion_sharing_stopped() {
+                                conn.send_close_reason_no_retry("").await;
+                                conn.on_close("sharing stopped", true).await;
+                                break;
+                            }
                             conn.set_conn_audit_primary_auth(ConnAuditPrimaryAuth::Click);
                             conn.trusted_device = None;
                             conn.require_2fa.take();
@@ -1252,6 +1257,11 @@ impl Connection<'_> {
                         conn.turn_on_privacy(impl_key).await;
                     }
                     raii::AuthedConnID::check_wake_lock_on_setting_changed();
+                    if crate::common::netfusion_sharing_stopped() {
+                        conn.send_close_reason_no_retry("").await;
+                        conn.on_close("sharing stopped", true).await;
+                        break;
+                    }
                     if let Some((instant, minute)) = conn.auto_disconnect_timer.as_ref() {
                         if instant.elapsed().as_secs() > minute * 60 {
                             conn.send_close_reason_no_retry("Connection failed due to inactivity").await;

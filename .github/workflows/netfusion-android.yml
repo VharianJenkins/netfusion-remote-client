@@ -266,10 +266,21 @@ jobs:
             fi
             if [ "$NF_ROLLE" = kunde ]; then
               # Die Kunden-App darf genau diese Rechte haben, ein neues Recht fällt sofort auf
-              erlaubt="ACCESS_NETWORK_STATE DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION FOREGROUND_SERVICE FOREGROUND_SERVICE_MEDIA_PROJECTION FOREGROUND_SERVICE_SPECIAL_USE HIDE_OVERLAY_WINDOWS INTERNET POST_NOTIFICATIONS WAKE_LOCK"
-              ist=$(sed -n "s/^uses-permission: name='.*\\.\\([A-Z_]*\\)'.*/\\1/p" rechte.txt | LC_ALL=C sort -u | xargs)
-              if [ "$ist" != "$erlaubt" ]; then
-                echo "::error::$ziel: Rechte weichen ab: $ist"
+              p=android.permission
+              printf '%s\n' $p.ACCESS_NETWORK_STATE $p.FOREGROUND_SERVICE $p.FOREGROUND_SERVICE_MEDIA_PROJECTION \
+                $p.FOREGROUND_SERVICE_SPECIAL_USE $p.HIDE_OVERLAY_WINDOWS $p.INTERNET $p.POST_NOTIFICATIONS $p.WAKE_LOCK \
+                eu.netfusion.remote.kunde.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION \
+                | sed "s/.*/uses-permission: name='&'/" | LC_ALL=C sort > soll.txt
+              grep '^uses-permission' rechte.txt | LC_ALL=C sort -u > ist.txt
+              if ! diff soll.txt ist.txt; then
+                echo "::error::$ziel: Rechte weichen ab"
+                exit 1
+              fi
+              # Von anderen Apps aufrufbar: nur der Start der App und ein von Android geschützter Empfänger
+              offen=$(awk '/E: /{n=""} /android:name\(/ && n=="" {n=$0; sub(/.*\)="/,"",n); sub(/".*/,"",n)}
+                /android:exported\(.*=true/{print n}' manifest.txt | xargs)
+              if [ "$offen" != "com.carriez.flutter_hbb.MainActivity androidx.profileinstaller.ProfileInstallReceiver" ]; then
+                echo "::error::$ziel: Von außen aufrufbar: $offen"
                 exit 1
               fi
               if grep -q "BootReceiver" manifest.txt; then

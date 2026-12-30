@@ -3100,6 +3100,10 @@ pub mod server_side {
         crate::platform::android_log::initialize();
         // Auch beim Start ohne Oberfläche gelten Server und Rolle der App
         crate::load_custom_client();
+        if crate::common::is_netfusion_android_customer() {
+            // Erreichbar erst, wenn der Kunde die Aufnahme bestätigt hat (main_start_service)
+            config::Config::set_option("stop-service".into(), "Y".into());
+        }
         std::thread::spawn(move || start_server(true));
     }
 
