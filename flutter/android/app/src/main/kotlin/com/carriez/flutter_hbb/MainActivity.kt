@@ -274,6 +274,7 @@ class MainActivity : FlutterActivity() {
         // which must not tear down a live session.
         if (isFinishing) {
             FFI.closeAllSessions()
+            mainService?.nfOberflaecheVerlassen()
         }
         mainService?.let {
             unbindService(serviceConnection)

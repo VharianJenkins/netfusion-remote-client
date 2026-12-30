@@ -47,10 +47,12 @@ class HomePageState extends State<HomePage> {
     initPages();
   }
 
+  bool get _istKunde => isAndroid && bind.isIncomingOnly();
+
   void initPages() {
     _pages.clear();
     // NetFusion Remote: eigene Startseiten der Kunden- und der Techniker-App
-    if (isAndroid && bind.isIncomingOnly()) {
+    if (_istKunde) {
       _chatPageTabIndex = 1;
       _pages.addAll([NfKundePage(), ChatPage(type: ChatPageType.mobileMain)]);
       return;
@@ -79,6 +81,9 @@ class HomePageState extends State<HomePage> {
             setState(() {
               _selectedIndex = 0;
             });
+          } else if (_istKunde && gFFI.serverModel.isStart) {
+            // Sonst wäre die App weg und der Techniker noch verbunden
+            nfFragtSitzungBeenden();
           } else {
             return true;
           }
@@ -114,7 +119,10 @@ class HomePageState extends State<HomePage> {
               }
             }),
           ),
-          body: _pages.elementAt(_selectedIndex),
+          // Die Freigabeseite des Kunden muss auch im Chat merken, wenn die Sitzung endet
+          body: _istKunde
+              ? IndexedStack(index: _selectedIndex, children: _pages)
+              : _pages.elementAt(_selectedIndex),
         ));
   }
 

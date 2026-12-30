@@ -16,8 +16,8 @@ String nfFreigabeStatus({
 /// [warBereit]: Die Bildschirmaufnahme lief in dieser Freigabe.
 String nfEndeHinweis({required bool warBereit}) => warBereit
     ? 'Die Freigabe ist beendet, Ihr Techniker ist getrennt. Android beendet '
-        'sie auch, wenn das Gerät gesperrt wird. Für eine neue Sitzung '
-        'stimmen Sie hier noch einmal zu.'
+        'sie auch, wenn das Gerät gesperrt oder ein Telefonat beendet wird. '
+        'Für eine neue Sitzung stimmen Sie hier noch einmal zu.'
     : 'Ihr Bildschirm wurde nicht freigegeben, weil die Abfrage von Android '
         'abgebrochen wurde. Sie können es hier noch einmal versuchen.';
 

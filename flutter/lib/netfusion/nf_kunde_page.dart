@@ -33,6 +33,29 @@ class NfKundePage extends StatefulWidget implements PageShape {
   State<NfKundePage> createState() => _NfKundePageState();
 }
 
+/// Zurück-Taste während der Freigabe.
+Future<void> nfFragtSitzungBeenden() async {
+  final kontext = globalKey.currentContext;
+  if (kontext == null) return;
+  final beenden = await showDialog<bool>(
+    context: kontext,
+    builder: (c) => AlertDialog(
+      title: const Text('Sitzung beenden?'),
+      content: const Text('Ihr Techniker wird getrennt. Möchten Sie nur eine '
+          'andere App öffnen, nutzen Sie die Home-Taste.'),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('Weiter freigeben')),
+        TextButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('Beenden')),
+      ],
+    ),
+  );
+  if (beenden == true) await gFFI.serverModel.stopService();
+}
+
 enum _Schritt { datenschutz, zugriff, freigabe }
 
 class _NfKundePageState extends State<NfKundePage> {
@@ -89,6 +112,8 @@ class _NfKundePageState extends State<NfKundePage> {
       setState(() => _schritt = _Schritt.freigabe);
     } else if (!_modell.isStart && _schritt == _Schritt.freigabe) {
       // Freigabe beendet oder abgelehnt: für die nächste Sitzung neu zustimmen.
+      // Eine noch offene Anfrage ist damit hinfällig.
+      gFFI.dialogManager.dismissAll();
       _gehe(_Schritt.datenschutz, hinweis: nfEndeHinweis(warBereit: _warBereit));
       _warBereit = false;
     }
@@ -307,9 +332,9 @@ class _FreigabeState extends State<_Freigabe> {
             'Ist der Schalter grau, öffnen Sie in den Android-Einstellungen '
             'die App-Info von NetFusion Remote, tippen oben rechts auf die '
             'drei Punkte und dann auf „Eingeschränkte Einstellungen zulassen“.\n\n'
-            'Neuere Android-Versionen können das Einschalten während eines '
-            'Telefonats sperren. Legen Sie dann kurz auf und rufen Sie Ihren '
-            'Techniker danach wieder an.'),
+            'Lässt Android das während eines Telefonats nicht zu, legen Sie auf, '
+            'geben den Bildschirm falls nötig neu frei, schalten die '
+            'Bedienungshilfe ein und rufen Ihren Techniker wieder an.'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(c, false),

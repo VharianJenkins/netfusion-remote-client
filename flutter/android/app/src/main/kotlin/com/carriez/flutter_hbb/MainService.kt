@@ -14,8 +14,10 @@ import android.annotation.SuppressLint
 import android.app.*
 import android.app.PendingIntent.FLAG_IMMUTABLE
 import android.app.PendingIntent.FLAG_UPDATE_CURRENT
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
@@ -248,6 +250,9 @@ class MainService : Service() {
         }
         updateScreenInfo(resources.configuration.orientation)
         initNotification()
+        if (nfKunde) {
+            registerReceiver(nfSperre, IntentFilter(Intent.ACTION_SCREEN_OFF))
+        }
 
         // keep the config dir same with flutter
         val prefs = applicationContext.getSharedPreferences(KEY_SHARED_PREFERENCES, FlutterActivity.MODE_PRIVATE)
@@ -261,6 +266,10 @@ class MainService : Service() {
     }
 
     override fun onDestroy() {
+        if (nfKunde) {
+            unregisterReceiver(nfSperre)
+        }
+        nfBildschirmLoslassen()
         checkMediaPermission()
         stopService(Intent(this, FloatingWindowService::class.java))
         super.onDestroy()
@@ -442,6 +451,7 @@ class MainService : Service() {
             return
         }
         Log.d(logTag, "MediaProjection stopped")
+        nfBildschirmLoslassen()
         setMediaProjectionForegroundService(false)
         stopCapture()
         virtualDisplay?.release()
@@ -464,6 +474,39 @@ class MainService : Service() {
                 MainActivity.flutterMethodChannel?.invokeMethod("stop_service", null)
             }
         } else {
+            nfProzessBeenden()
+        }
+    }
+
+    /// Sperrt der Kunde das Gerät, endet die Sitzung. Android selbst beendet die Aufnahme dabei erst
+    /// ab Version 15 und auch dort nicht immer.
+    private val nfSperre = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_SCREEN_OFF && isReady) {
+                Log.d(logTag, "Screen off, closing session")
+                nfSitzungBeenden()
+            }
+        }
+    }
+
+    /// Ohne Eingabe ginge der Bildschirm sonst nach kurzer Zeit aus und beendete die Sitzung.
+    /// Nach zwei Stunden darf er das, damit eine vergessene Freigabe endet.
+    @Suppress("DEPRECATION")
+    private val nfBildschirmAn: PowerManager.WakeLock by lazy {
+        powerManager.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK, "netfusion:freigabe").apply {
+            setReferenceCounted(false)
+        }
+    }
+
+    private fun nfBildschirmLoslassen() {
+        if (nfKunde && nfBildschirmAn.isHeld) {
+            nfBildschirmAn.release()
+        }
+    }
+
+    /// Der Kunde hat die Oberfläche endgültig verlassen (MainActivity).
+    fun nfOberflaecheVerlassen() {
+        if (nfKunde && isReady) {
             nfProzessBeenden()
         }
     }
@@ -525,6 +568,9 @@ class MainService : Service() {
         mediaProjection = projection
         mediaProjectionCallback = callback
         _isReady = true
+        if (nfKunde) {
+            nfBildschirmAn.acquire(2 * 60 * 60 * 1000L)
+        }
         checkMediaPermission()
         if (restartCapture) {
             captureRestartPending = false
@@ -702,6 +748,7 @@ class MainService : Service() {
 
     fun destroy() {
         Log.d(logTag, "destroy service")
+        nfBildschirmLoslassen()
         _isReady = false
         _isAudioStart = false
 
