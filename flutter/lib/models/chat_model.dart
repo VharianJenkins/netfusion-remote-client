@@ -21,6 +21,7 @@ import '../common.dart';
 import '../common/widgets/overlay.dart';
 import '../desktop/pages/server_page.dart' show checkClickTime;
 import '../main.dart';
+import 'package:flutter_hbb/netfusion/nf_kunde_chat.dart';
 import 'model.dart';
 
 class MessageKey {
@@ -227,7 +228,10 @@ class ChatModel with ChangeNotifier {
     if (isMobile &&
         !gFFI.chatModel.currentKey.isOut && // not in remote page
         gFFI.chatModel.latestReceivedKey != null) {
-      gFFI.chatModel.changeCurrentKey(gFFI.chatModel.latestReceivedKey!);
+      final letzter = gFFI.chatModel.latestReceivedKey!;
+      gFFI.chatModel.changeCurrentKey(nfKunde
+          ? nfFensterGespraech(gFFI.serverModel.clients, letzter)
+          : letzter);
       gFFI.chatModel.mobileClearClientUnread(gFFI.chatModel.currentKey.connId);
     }
     final overlay = OverlayEntry(builder: (context) {
@@ -515,6 +519,7 @@ class ChatModel with ChangeNotifier {
         textController.text = trimmedText;
         notifyListeners();
       });
+      showToast('Kein Techniker verbunden, nicht gesendet.');
       return;
     }
     insertMessage(_currentKey, message);

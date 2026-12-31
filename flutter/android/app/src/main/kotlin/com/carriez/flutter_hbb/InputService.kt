@@ -790,7 +790,7 @@ class InputService : AccessibilityService() {
             nfZuletztVerlassen = jetzt
             return true
         }
-        // Beim ersten Mal sofort, danach hat der Kunde nach jeder Rückkehr zehn Sekunden Zeit
+        // Beim ersten Befehl der Sitzung sofort, danach hat der Kunde nach jeder Rückkehr zehn Sekunden Zeit
         val seit = maxOf(nfZuletztVerlassen, MainActivity.sichtbarSeit)
         if (nfZuletztVerlassen != 0L && jetzt - seit < 10_000) return false
         nfZuletztVerlassen = jetzt

@@ -445,6 +445,10 @@ class _FreigabeState extends State<_Freigabe> {
               minimumSize: const Size.fromHeight(52)),
           child: const Text('Sitzung beenden', style: TextStyle(fontSize: 16)),
         ),
+        const SizedBox(height: 8),
+        const Text('Auch wenn Sie das Gerät sperren, endet die Sitzung sofort.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 14, height: 1.35)),
       ],
     );
   }

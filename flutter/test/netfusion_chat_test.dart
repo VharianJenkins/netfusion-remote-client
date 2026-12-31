@@ -7,11 +7,18 @@ import 'package:flutter_hbb/generated_bridge.dart';
 import 'package:flutter_hbb/models/chat_model.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/server_model.dart';
+import 'package:flutter_hbb/netfusion/nf_freigabe.dart';
 import 'package:flutter_hbb/netfusion/nf_kunde_chat.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _Binding extends Fake implements RustdeskImpl {
   final gesendet = <(int, String)>[];
+  final getrennt = <int>[];
+
+  @override
+  Future<void> cmCloseConnection({required int connId, dynamic hint}) async {
+    getrennt.add(connId);
+  }
 
   @override
   String translate(
@@ -89,6 +96,29 @@ void main() {
     expect(nfAbgeloest([alt, dateien, neu], dateien), isEmpty);
   });
 
+  test('Annehmen trennt genau die alte Verbindung', () {
+    final chat = gFFI.chatModel;
+    final alt = _client(5), dateien = _client(6, dateien: true);
+    final neu = _client(9), fremd = _client(4, nummer: 'B');
+    chat.changeCurrentKey(MessageKey('A', 5));
+    binding.getrennt.clear();
+    nfNachAnnahme([alt, dateien, fremd, neu], dateien, chat);
+    expect(binding.getrennt, isEmpty);
+    expect(chat.currentKey.connId, 5);
+    nfNachAnnahme([alt, dateien, fremd, neu], neu, chat);
+    expect(binding.getrennt, [5]);
+    expect(chat.currentKey.connId, 9);
+  });
+
+  test('Das kleine Chatfenster öffnet die neue Verbindung', () {
+    final letzter = MessageKey('A', 5);
+    int nummer(List<Client> c) => nfFensterGespraech(c, letzter).connId;
+    expect(nummer([_client(9)]), 9);
+    expect(nummer([_client(5), _client(9)]), 9);
+    expect(nfFensterGespraech([_client(6, nummer: 'B')], letzter).peerId, 'B');
+    expect(nummer([]), 5);
+  });
+
   group('Chatseite', () {
     late ChatModel chat;
 
@@ -146,6 +176,17 @@ void main() {
       expect(chat.textController.text, 'drei');
       await senden(tester, 'drei');
       expect(binding.gesendet, [(5, 'eins'), (5, 'zwei'), (9, 'drei')]);
+    });
+
+    testWidgets('Die Warnung erscheint auch bei schon offener Anfrage',
+        (tester) async {
+      await oeffnen(tester);
+      await tester.pumpWidget(
+          const MaterialApp(home: Scaffold(body: NfSchonVerbunden())));
+      await verbunden(tester, [_client(7, angenommen: false)]);
+      expect(find.text(kNfSchonVerbunden), findsNothing);
+      await verbunden(tester, [_client(5), _client(7, angenommen: false)]);
+      expect(find.text(kNfSchonVerbunden), findsOneWidget);
     });
 
     testWidgets('An eine nicht angenommene Verbindung geht nichts',

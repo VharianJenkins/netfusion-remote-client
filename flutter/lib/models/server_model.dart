@@ -739,17 +739,6 @@ class ServerModel with ChangeNotifier {
           children: [
             Text(translate(contentTitle)),
             ClientInfo(client),
-            if (_nfKunde &&
-                !client.authorized &&
-                _clients.any((c) => c.authorized && !c.disconnected))
-              const Padding(
-                padding: EdgeInsets.only(bottom: 8),
-                child: Text(kNfSchonVerbunden,
-                    style: TextStyle(
-                        fontSize: 14,
-                        height: 1.35,
-                        fontWeight: FontWeight.bold)),
-              ),
             Text(
               translate(content),
               style: Theme.of(globalKey.currentContext!).textTheme.bodyMedium,
@@ -785,13 +774,7 @@ class ServerModel with ChangeNotifier {
       }
       parent.target?.invokeMethod("cancel_notification", client.id);
       client.authorized = true;
-      if (_nfKunde && !client.isFileTransfer) {
-        for (final alt in nfAbgeloest(_clients, client)) {
-          bind.cmCloseConnection(connId: alt.id);
-        }
-        parent.target?.chatModel
-            .updateConnIdOfKey(MessageKey(client.peerId, client.id));
-      }
+      if (_nfKunde) nfNachAnnahme(_clients, client, parent.target?.chatModel);
       notifyListeners();
     } else {
       bind.cmLoginRes(connId: client.id, res: res);

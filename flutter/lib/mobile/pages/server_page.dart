@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/netfusion/nf_freigabe.dart';
+import 'package:flutter_hbb/netfusion/nf_kunde_chat.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_home_page.dart';
 import 'package:flutter_hbb/mobile/widgets/dialog.dart';
 import 'package:flutter_hbb/models/chat_model.dart';
@@ -931,6 +932,8 @@ class ClientInfo extends StatelessWidget {
                         child: Text(kNfNameUngeprueft,
                             style: TextStyle(fontSize: 14, height: 1.35)),
                       ),
+                    if (!client.authorized && isAndroid && bind.isIncomingOnly())
+                      const NfSchonVerbunden(),
                     if (client.portForward.isNotEmpty)
                       Text(
                           "${translate('TCP tunneling')}: ${client.portForward}",
