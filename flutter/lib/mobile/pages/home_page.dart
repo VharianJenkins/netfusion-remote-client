@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/mobile/pages/server_page.dart';
 import 'package:flutter_hbb/mobile/pages/settings_page.dart';
+import 'package:flutter_hbb/netfusion/nf_kunde_chat.dart';
 import 'package:flutter_hbb/netfusion/nf_kunde_page.dart';
 import 'package:flutter_hbb/netfusion/nf_techniker_page.dart';
 import 'package:flutter_hbb/web/settings_page.dart';
@@ -125,9 +126,11 @@ class HomePageState extends State<HomePage> {
                   for (var i = 0; i < _pages.length; i++)
                     // Der Chat teilt sich das Eingabefeld mit dem kleinen Chatfenster und
                     // wird deshalb bei jedem Öffnen neu gebaut
-                    i == 0 || i == _selectedIndex
+                    i == 0
                         ? _pages[i]
-                        : const SizedBox.shrink()
+                        : i == _selectedIndex
+                            ? NfKundeChat(child: _pages[i])
+                            : const SizedBox.shrink()
                 ])
               : _pages.elementAt(_selectedIndex),
         ));
