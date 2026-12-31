@@ -73,6 +73,10 @@ class ChatModel with ChangeNotifier {
   RxBool get softKeyboardRequested => _softKeyboardRequested;
 
   TextEditingController textController = TextEditingController();
+
+  /// NetFusion Remote: In der Kunden-App wechselt das Gespräch von selbst. Ein angefangener Text
+  /// darf dabei nicht an einen anderen Techniker gehen, und geschrieben wird nur an angenommene.
+  bool nfKunde = false;
   RxInt mobileUnreadSum = 0.obs;
   MessageKey? latestReceivedKey;
 
@@ -375,6 +379,9 @@ class ChatModel with ChangeNotifier {
         _messages[key]?.chatUser.firstName = peerName;
       }
     }
+    if (nfKunde && _currentKey.peerId != key.peerId) {
+      textController.clear();
+    }
     _currentKey = key;
     notifyListeners();
     mobileClearClientUnread(key.connId);
@@ -497,6 +504,19 @@ class ChatModel with ChangeNotifier {
       return;
     }
     message.text = trimmedText;
+    if (nfKunde &&
+        parent.target?.serverModel.clients.any((c) =>
+                c.id == _currentKey.connId &&
+                c.authorized &&
+                !c.disconnected) !=
+            true) {
+      // Nicht als gesendet anzeigen. Das Eingabefeld leert sich nach diesem Aufruf.
+      Future.microtask(() {
+        textController.text = trimmedText;
+        notifyListeners();
+      });
+      return;
+    }
     insertMessage(_currentKey, message);
     if (_currentKey.connId == clientModeID && parent.target != null) {
       bind.sessionSendChat(sessionId: sessionId, text: message.text);

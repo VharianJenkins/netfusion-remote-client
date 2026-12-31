@@ -8,6 +8,7 @@ import 'package:flutter_hbb/mobile/pages/settings_page.dart';
 import 'package:flutter_hbb/models/chat_model.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/netfusion/nf_freigabe.dart';
+import 'package:flutter_hbb/netfusion/nf_kunde_chat.dart';
 import 'package:flutter_hbb/netfusion/nf_zugang.dart';
 import 'package:get/get.dart';
 import 'package:window_manager/window_manager.dart';
@@ -669,6 +670,8 @@ class ServerModel with ChangeNotifier {
         cmHiddenTimer = null;
       });
     }
+    // Eine offene Anfrage darf das laufende Gespräch nicht übernehmen
+    if (_nfKunde && (!client.authorized || client.isFileTransfer)) return;
     parent.target?.chatModel
         .updateConnIdOfKey(MessageKey(client.peerId, client.id));
   }
@@ -736,6 +739,17 @@ class ServerModel with ChangeNotifier {
           children: [
             Text(translate(contentTitle)),
             ClientInfo(client),
+            if (_nfKunde &&
+                !client.authorized &&
+                _clients.any((c) => c.authorized && !c.disconnected))
+              const Padding(
+                padding: EdgeInsets.only(bottom: 8),
+                child: Text(kNfSchonVerbunden,
+                    style: TextStyle(
+                        fontSize: 14,
+                        height: 1.35,
+                        fontWeight: FontWeight.bold)),
+              ),
             Text(
               translate(content),
               style: Theme.of(globalKey.currentContext!).textTheme.bodyMedium,
@@ -771,6 +785,13 @@ class ServerModel with ChangeNotifier {
       }
       parent.target?.invokeMethod("cancel_notification", client.id);
       client.authorized = true;
+      if (_nfKunde && !client.isFileTransfer) {
+        for (final alt in nfAbgeloest(_clients, client)) {
+          bind.cmCloseConnection(connId: alt.id);
+        }
+        parent.target?.chatModel
+            .updateConnIdOfKey(MessageKey(client.peerId, client.id));
+      }
       notifyListeners();
     } else {
       bind.cmLoginRes(connId: client.id, res: res);

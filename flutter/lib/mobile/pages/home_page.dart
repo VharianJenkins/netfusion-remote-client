@@ -54,6 +54,7 @@ class HomePageState extends State<HomePage> {
     _pages.clear();
     // NetFusion Remote: eigene Startseiten der Kunden- und der Techniker-App
     if (_istKunde) {
+      gFFI.chatModel.nfKunde = true;
       _chatPageTabIndex = 1;
       _pages.addAll([NfKundePage(), ChatPage(type: ChatPageType.mobileMain)]);
       return;
@@ -94,8 +95,19 @@ class HomePageState extends State<HomePage> {
           // backgroundColor: MyTheme.grayBg,
           appBar: AppBar(
             centerTitle: true,
-            title: appTitle(),
-            actions: _pages.elementAt(_selectedIndex).appBarActions,
+            title: _istKunde ? NfChatStand(builder: appTitle) : appTitle(),
+            actions: [
+              for (final knopf in _pages.elementAt(_selectedIndex).appBarActions)
+                // Frühere Gespräche lassen sich nur ohne verbundenen Techniker öffnen, sonst
+                // springt die Chatseite gleich wieder zu ihm
+                _istKunde
+                    ? NfChatStand(
+                        builder: () =>
+                            nfChatPartner(gFFI.serverModel.clients) == null
+                                ? knopf
+                                : const SizedBox.shrink())
+                    : knopf
+            ],
           ),
           bottomNavigationBar: BottomNavigationBar(
             key: navigationBarKey,

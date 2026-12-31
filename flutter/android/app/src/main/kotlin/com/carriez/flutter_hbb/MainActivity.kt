@@ -1100,8 +1100,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onStart() {
-        sichtbareFenster.add(nfMarke)
         sichtbarSeit = SystemClock.elapsedRealtime()
+        sichtbareFenster.add(nfMarke)
         super.onStart()
         stopService(Intent(this, FloatingWindowService::class.java))
     }

@@ -779,12 +779,17 @@ class InputService : AccessibilityService() {
 
     /// Startseite und App-Übersicht: nicht bei offener Anfrage und in der Kunden-App nur alle paar
     /// Sekunden. Sonst könnte der Techniker sie ständig wegschieben und das Beenden verhindern.
+    /// Außerhalb gilt eine kurze Pause, damit Dauerbefehle das Öffnen der App nicht abfangen.
     @Synchronized
     private fun nfVerlassenErlaubt(): Boolean {
         if (!nfKunde) return true
         if (MainService.offeneAnfragen.isNotEmpty()) return false
-        if (!MainActivity.istSichtbar) return true
         val jetzt = SystemClock.elapsedRealtime()
+        if (!MainActivity.istSichtbar) {
+            if (nfZuletztVerlassen != 0L && jetzt - nfZuletztVerlassen < 2_000) return false
+            nfZuletztVerlassen = jetzt
+            return true
+        }
         // Beim ersten Mal sofort, danach hat der Kunde nach jeder Rückkehr zehn Sekunden Zeit
         val seit = maxOf(nfZuletztVerlassen, MainActivity.sichtbarSeit)
         if (nfZuletztVerlassen != 0L && jetzt - seit < 10_000) return false

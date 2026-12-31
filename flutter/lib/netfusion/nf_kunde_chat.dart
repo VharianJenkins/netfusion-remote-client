@@ -7,14 +7,41 @@ import 'package:flutter_hbb/models/server_model.dart';
 const kNfChatLeer =
     'Hier können Sie Ihrem Techniker schreiben, sobald er verbunden ist.';
 
-/// Verbundener Techniker, dessen Gespräch die Chatseite zeigen soll. null, wenn schon das
-/// richtige Gespräch offen ist oder niemand verbunden ist.
-Client? nfChatPartner(List<Client> clients, int? offen) {
-  final verbunden = clients
-      .where((c) => c.authorized && !c.disconnected && !c.isFileTransfer)
-      .toList();
-  if (verbunden.isEmpty || verbunden.any((c) => c.id == offen)) return null;
-  return verbunden.first;
+/// Verbundener Techniker, mit dem der Kunde schreibt. Nach einem Netzabbruch ist die alte
+/// Verbindung noch bis zu 30 Sekunden da, deshalb zählt immer die neueste.
+Client? nfChatPartner(List<Client> clients) {
+  Client? neueste;
+  for (final c in clients) {
+    if (!c.authorized || c.disconnected || c.isFileTransfer) continue;
+    if (neueste == null || c.id > neueste.id) neueste = c;
+  }
+  return neueste;
+}
+
+/// Verbindungen, die [neu] nach dem Annehmen ablöst: dieselbe Nummer, laufend oder noch offen.
+/// Die Nummer meldet die Gegenseite selbst, ein zweiter Zuschauer soll nicht dazukommen.
+/// Dateiübertragungen laufen neben der Bildschirmverbindung weiter.
+List<Client> nfAbgeloest(List<Client> clients, Client neu) => neu.isFileTransfer
+    ? []
+    : clients
+        .where((c) =>
+            c.id != neu.id &&
+            c.peerId == neu.peerId &&
+            !c.disconnected &&
+            !c.isFileTransfer)
+        .toList();
+
+/// Baut neu, sobald sich das Gespräch oder die Verbindung ändert, auch in der Titelzeile.
+class NfChatStand extends StatelessWidget {
+  const NfChatStand({super.key, required this.builder});
+
+  final Widget Function() builder;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: Listenable.merge([gFFI.serverModel, gFFI.chatModel]),
+        builder: (_, __) => builder(),
+      );
 }
 
 /// Wählt das Gespräch mit dem Techniker von selbst aus. Ohne Auswahl bliebe die Seite leer,
@@ -32,23 +59,21 @@ class NfKundeChat extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final chat = gFFI.chatModel;
-    return ListenableBuilder(
-      listenable: Listenable.merge([gFFI.serverModel, chat]),
-      builder: (context, _) {
-        final clients = gFFI.serverModel.clients;
-        final partner = nfChatPartner(clients, _offen(chat));
-        if (partner != null) {
+    return NfChatStand(
+      builder: () {
+        final partner = nfChatPartner(gFFI.serverModel.clients);
+        if (partner != null && partner.id != _offen(chat)) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             // Bis hierhin kann sich die Auswahl geändert haben
-            if (nfChatPartner(clients, _offen(chat))?.id == partner.id) {
+            if (nfChatPartner(gFFI.serverModel.clients)?.id == partner.id &&
+                partner.id != _offen(chat)) {
               chat.changeCurrentKey(MessageKey(partner.peerId, partner.id));
             }
           });
         }
         final leer =
             chat.messages[chat.currentKey]?.chatMessages.isEmpty ?? true;
-        final niemand = !clients.any((c) => c.authorized && !c.disconnected);
-        if (leer && niemand) {
+        if (leer && partner == null) {
           return Center(
             child: Padding(
               padding: const EdgeInsets.all(24),

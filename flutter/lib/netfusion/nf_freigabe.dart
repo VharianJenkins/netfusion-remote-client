@@ -44,6 +44,12 @@ const kNfNameUngeprueft =
     'NetFusion Systems angerufen haben oder den Anrufer kennen und er die '
     'Verbindung gerade ankündigt.';
 
+/// Steht zusätzlich da, wenn schon jemand verbunden ist.
+const kNfSchonVerbunden =
+    'Achtung: Es ist schon ein Techniker verbunden. Nehmen Sie nur an, wenn er '
+    'Ihnen am Telefon sagt, dass er sich gerade neu verbindet oder Dateien '
+    'überträgt.';
+
 /// Bilder der Gegenseite nur anzeigen, wenn sie mitgeschickt wurden. Eine Adresse würde
 /// vor der Annahme geladen und fremden Servern die IP-Adresse des Kunden verraten.
 String nfBildOhneAdresse(String bild) =>
